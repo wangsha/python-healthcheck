@@ -44,6 +44,11 @@ class HealthCheck(CheckRunner):
         cache: bool = True,
         subdomain: str | None = None,
         observers=(),
+        timeout: float | None = None,
+        parallel: bool = False,
+        max_workers: int | None = None,
+        failure_threshold: int = 1,
+        degraded_status: int | None = None,
         **options,
     ):
         super().__init__(
@@ -56,12 +61,17 @@ class HealthCheck(CheckRunner):
             log_on_failure=log_on_failure,
             exception_handler=exception_handler,
             details_password=details_password,
+            timeout=timeout,
+            parallel=parallel,
+            max_workers=max_workers,
+            failure_threshold=failure_threshold,
         )
         self.application = application
         self.nonce = nonce
         self.version_source = version_source
 
         self.success_status = success_status
+        self.degraded_status = success_status if degraded_status is None else degraded_status
         self.success_headers = success_headers or {"Content-Type": "application/json"}
         self.success_handler = success_handler
 

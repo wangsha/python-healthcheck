@@ -6,13 +6,15 @@ from . import HealthCheck
 class _Probe(HealthCheck):
     """Serve status only, including when a client requests HTML."""
 
-    def __init__(self, checks, observers):
+    def __init__(self, checks, observers, *, timeout=None, parallel=False):
         super().__init__(
             checkers=list(checks),
             cache=False,
             log_on_failure=False,
             failed_status=503,
             observers=observers,
+            timeout=timeout,
+            parallel=parallel,
         )
 
     def probe_response(self, passed):
@@ -26,11 +28,22 @@ class _Probe(HealthCheck):
 class KubernetesProbes:
     """Bind explicitly selected, uncached probe groups. Omitted probes have no route."""
 
-    def __init__(self, *, liveness=None, readiness=None, startup=None, observers=()):
+    def __init__(
+        self,
+        *,
+        liveness=None,
+        readiness=None,
+        startup=None,
+        observers=(),
+        timeout=None,
+        parallel=False,
+    ):
         self.routes = {}
         for name, checks in (("livez", liveness), ("readyz", readiness), ("startupz", startup)):
             if checks is not None:
-                self.routes[name] = _Probe(checks, observers)
+                self.routes[name] = _Probe(
+                    checks, observers, timeout=timeout, parallel=parallel
+                )
         if not self.routes:
             raise ValueError("Configure at least one probe")
 

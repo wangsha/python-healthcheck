@@ -65,6 +65,8 @@ probes = KubernetesProbes(
     liveness=[],
     readiness=[db_check],
     startup=[initialization_check],
+    timeout=2.0,
+    parallel=True,
 )
 probes.init_app(app)
 ```
@@ -72,7 +74,8 @@ probes.init_app(app)
 For Django, append `probes.django_urls()` to `urlpatterns` instead.
 Only configured groups have routes. An empty list passes when the process
 can serve the request. Keep external dependencies out of liveness so a
-database outage does not restart every worker. Set timeouts in checks.
+database outage does not restart every worker. Pass `timeout` to bound slow
+checks and `parallel=True` to run independent readiness checks concurrently.
 
 ```yaml
 # Container configuration

@@ -155,3 +155,54 @@ def test_async_and_django_probes():
             assert (await client.get("/startupz")).status_code == 404
 
     asyncio.run(exercise())
+
+
+def test_probes_with_timeout_parallel_and_redis_degraded():
+    barrier = threading.Barrier(2, timeout=2)
+
+    def dep_a():
+        barrier.wait()
+        return True, "ok"
+
+    def dep_b():
+        barrier.wait()
+        return True, "ok"
+
+    async def slow():
+        await asyncio.sleep(2)
+        return True, "late"
+
+    app = Flask(__name__)
+    KubernetesProbes(readiness=[dep_a, dep_b], parallel=True, timeout=2).init_app(app)
+    assert app.test_client().get("/readyz").data == b"ok"
+
+    from fastapi import FastAPI
+    from httpx import ASGITransport, AsyncClient
+
+    fast_app = FastAPI()
+    KubernetesProbes(readiness=[slow], timeout=0.05).init_app(fast_app)
+
+    async def hit_slow():
+        async with AsyncClient(
+            transport=ASGITransport(app=fast_app), base_url="http://test"
+        ) as client:
+            return await client.get("/readyz")
+
+    response = asyncio.run(hit_slow())
+    assert (response.status_code, response.text) == (503, "failed")
+
+    # Redis preserves non-critical degraded check across workers
+    client = fakeredis.FakeRedis()
+    shared = RedisCache(client, prefix="orders:degraded")
+
+    def optional_cache():
+        return False, "cache down"
+
+    runner = CheckRunner(cache_handler=shared, log_on_failure=False)
+    runner.add_check(optional_cache, critical=False)
+    assert runner.run()["status"] == "degraded"
+    second = CheckRunner(cache_handler=shared, log_on_failure=False)
+    second.add_check(optional_cache, critical=False)
+    cached_report = second.run()
+    assert cached_report["status"] == "degraded"
+    assert cached_report["degraded_checks"] == ["optional_cache"]

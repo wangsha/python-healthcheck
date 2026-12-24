@@ -12,6 +12,7 @@
   --muted:light-dark(#66645b,#aaa391);
   --edge:light-dark(#deddd5,#30302d);
   --green:light-dark(#087347,#54d698);
+  --amber:light-dark(#a15c07,#f6c15c);
   --red:light-dark(#b33928,#ff917c);
   --mint:#49d18e;
   --mono:ui-monospace,monospace;
@@ -54,6 +55,7 @@ h2 {font-size:24px}
   background:radial-gradient(light-dark(#1714070c,#f2e5bd10) .6px,transparent .8px) 0 0/5px 5px;
 }
 .metrics {display:grid;grid-template-columns:1fr 1fr 1.3fr}
+.metrics.has-degraded {grid-template-columns:1fr 1fr 1fr 1.3fr}
 .metric {display:grid;gap:6px}
 .metric+.metric {border-left:1px solid var(--edge);padding-left:12%}
 .metric b {font-size:clamp(24px,3vw,34px);font-weight:400;letter-spacing:-.035em;line-height:1.15}
@@ -62,6 +64,7 @@ small,.labels {color:var(--muted)}
 .split {display:flex;gap:4px;margin-top:20px}
 .split span {height:3px;flex:1;background:currentColor}
 .success {color:var(--green)}
+.degraded {color:var(--amber)}
 .failure {color:var(--red)}
 .tools {margin:30px 0 0;border-bottom:1px solid var(--edge)}
 .filters {gap:22px}
@@ -70,7 +73,7 @@ label:has(:checked) {color:var(--ink);border-color:var(--mint)}
 label:has(:disabled) {opacity:.55;cursor:default}
 input[type=radio] {position:absolute;width:1px;height:1px;opacity:0}
 label:has(:focus-visible) {outline:2px solid var(--green)}
-main:has(#failed:checked) .ok,main:has(#passed:checked) .bad {display:none}
+main:has(#failed:checked) .ok,main:has(#failed:checked) .warn,main:has(#degraded:checked) .ok,main:has(#degraded:checked) .bad,main:has(#passed:checked) .bad,main:has(#passed:checked) .warn {display:none}
 .grid {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 96px 180px 112px 85px 14px;gap:12px;padding:15px 0}
 .labels {padding-block:12px}
 summary {cursor:pointer;list-style:none}
@@ -83,10 +86,12 @@ summary:hover {background:light-dark(#00000006,#ffffff06)}
 .duration,.grid time,.expires {font:12px/1.5 var(--mono)}
 .bar {width:68px;height:3px;background:var(--edge)}
 .bad .bar {color:var(--red)}
+.warn .bar {color:var(--amber)}
 .ok .bar {color:var(--green)}
 [open]>summary .chevron {transform:rotate(90deg)}
 .output {border-left:2px solid var(--green);padding:0 14px;margin:0 0 18px}
 .bad .output {border-color:var(--red)}
+.warn .output {border-color:var(--amber)}
 .output small {display:block;margin-bottom:4px}
 pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margin:0}
 .metadata {border-top:1px solid var(--edge)}
@@ -221,13 +226,14 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     </div>
   </div>
   <article class="overview">
-    <div class="metrics">
+    <div class="metrics{{ ' has-degraded' if s.degraded is defined }}">
       <div class="metric"><small>Passed</small><b class="success">{{ s.passed }}</b></div>
+      {% if s.degraded is defined %}<div class="metric"><small>Degraded</small><b class="{{ 'degraded' if s.degraded }}">{{ s.degraded }}</b></div>{% endif %}
       <div class="metric"><small>Failed</small><b class="{{ 'failure' if s.failed }}">{{ s.failed }}</b></div>
       <div class="metric"><small>Total duration</small><b>{% if s.total_duration_ms is not none %}{{ '%.2f'|format(s.total_duration_ms) }} <em>ms</em>{% else %}—{% endif %}</b></div>
     </div>
     {% if s.total %}<div class="split" aria-hidden="true">
-      {% for result in data.results %}<span class="{{ 'success' if result.passed else 'failure' }}"></span>{% endfor %}
+      {% for result in data.results %}<span class="{{ 'success' if result.passed else ('degraded' if result.degraded else 'failure') }}"></span>{% endfor %}
     </div>{% else %}No checks configured{% endif %}
   </article>
   {% if protected %}
@@ -245,17 +251,18 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     <div class="filters" role="radiogroup" aria-label="Filter checks">
       <label><input name="filter" type="radio" value="all" checked>All {{ s.total }}</label>
       <label><input name="filter" type="radio" id="failed" value="failed" {{ 'disabled' if not s.failed }}>Failed {{ s.failed }}</label>
+      {% if s.degraded is defined %}<label><input name="filter" type="radio" id="degraded" value="degraded" {{ 'disabled' if not s.degraded }}>Degraded {{ s.degraded }}</label>{% endif %}
       <label><input name="filter" type="radio" id="passed" value="passed" {{ 'disabled' if not s.passed }}>Passed {{ s.passed }}</label>
     </div>
   </div>
   <article>
     <div class="grid labels"><span>Check name</span><span>Status</span><span>Duration</span><span id="checked-label">Checked UTC</span><span>Expires in</span></div>
     {% for item in data.results %}
-    <details class="check {{ 'ok' if item.passed else 'bad' }}" {{ 'open' if not item.passed }} data-section="check:{{ item.checker }}">
+    <details class="check {{ 'ok' if item.passed else ('warn' if item.degraded else 'bad') }}" {{ 'open' if not item.passed }} data-section="check:{{ item.checker }}">
       <summary class="grid">
         <span class="name" title="{{ item.checker }}">{{ item.checker|check_name }}</span>
-        <span class="badge {{ 'success' if item.passed else 'failure' }}">
-          {{ 'Passed' if item.passed else 'Failed' }}
+        <span class="badge {{ 'success' if item.passed else ('degraded' if item.degraded else 'failure') }}">
+          {{ 'Passed' if item.passed else ('Degraded' if item.degraded else 'Failed') }}
         </span>
         <span class="duration">
           <svg class="bar" height="3" aria-hidden="true"><rect width="{{ 100 * item.duration_ms / longest if longest and item.duration_ms else 0 }}%" height="3" rx="0" fill="currentColor"/></svg>
@@ -373,7 +380,7 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     for (const section of document.querySelectorAll("details[data-section]")) {
       const key = "section." + section.dataset.section;
       // A changed check outcome starts with its server-rendered default.
-      const status = section.classList.contains("bad") ? "failed:" : "";
+      const status = section.classList.contains("bad") ? "failed:" : (section.classList.contains("warn") ? "degraded:" : "");
       const saved = preference(key, null);
       if (saved === status + "open" || saved === status + "closed") {
         section.open = saved === status + "open";

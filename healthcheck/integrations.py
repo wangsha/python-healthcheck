@@ -115,10 +115,18 @@ def _request(health, context, request, *, flask=False):
 
 
 def _response(health, results, html, *, flask=False):
-    passed = all(result["passed"] for result in results)
+    failed = any(not result["passed"] and result.get("critical", True) for result in results)
+    degraded = not failed and any(
+        not result["passed"] and not result.get("critical", True) for result in results
+    )
+    passed = not failed
     if hasattr(health, "probe_response"):
         return health.probe_response(passed)
-    status = health.success_status if passed else health.failed_status
+    status = (
+        health.failed_status
+        if failed
+        else (health.degraded_status if degraded else health.success_status)
+    )
     handler = health.success_handler if passed else health.failed_handler
     configured = health.success_headers if passed else health.failed_headers
     configured = configured() if callable(configured) else configured

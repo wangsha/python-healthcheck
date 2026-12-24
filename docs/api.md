@@ -10,7 +10,7 @@ value. Function names identify checks in reports, caches and metrics.
 
 | Method | Result |
 | --- | --- |
-| `add_check(func)` | Register a check in execution order. |
+| `add_check(func, *, timeout=None, critical=True, failure_threshold=None)` | Register a check in execution order with optional per-check timeout, criticality and failure threshold. |
 | `run()` | Return a snapshot of synchronous checks, using the cache when enabled. |
 | `await run_async()` | Return the same snapshot for async or mixed checks. Synchronous checks run in worker threads. |
 | `run_check(checker)` | Execute one synchronous check and return its raw result. |
@@ -18,8 +18,12 @@ value. Function names identify checks in reports, caches and metrics.
 | `await run_fresh_async(success_ttl=None, *, include_details=False)` | Run fresh async or mixed checks and return the same mapping. |
 
 Snapshots contain `status`, `timestamp`, `summary`, `failed_checks` and
-`results`. Failures appear first. The summary adds the durations of individual
-checks, including cached results. See the [JSON example](https://github.com/wangsha/python-healthcheck#json-api).
+`results`. Critical failures appear first, followed by degraded non-critical
+checks and passing checks. When any check is registered with `critical=False`,
+the snapshot also includes `degraded_checks` and `summary.degraded`, and
+`status` is `"degraded"` if only non-critical checks failed. The summary adds
+the durations of individual checks, including cached results. See the
+[JSON example](https://github.com/wangsha/python-healthcheck#json-api).
 
 ### Constructor options
 
@@ -35,6 +39,10 @@ These keyword arguments also apply to `HealthCheck`.
 | `observers` | `()` | Observers implementing `record(name, passed, seconds)`. |
 | `log_on_failure` | `True` | Log failures during normal execution. |
 | `exception_handler` | `basic_exception_handler` | Receives the checker and exception class and returns a result pair. |
+| `timeout` | `None` | Default per-check timeout in seconds. |
+| `parallel` | `False` | Run uncached checks concurrently (thread pool for sync, `asyncio.gather` for async). |
+| `max_workers` | `None` | Maximum worker threads when `parallel=True` in synchronous runs. |
+| `failure_threshold` | `1` | Consecutive raw failures required before reporting a check as failed or degraded. |
 
 `details_protected` indicates whether a password is configured.
 `details_authorized` is true during an unlocked request or a trusted fresh
@@ -55,7 +63,7 @@ Flask and Django use synchronous checks.
 
 | Option | Purpose |
 | --- | --- |
-| `success_status`, `failed_status` | HTTP codes for passing and failing snapshots. Defaults are 200 and 500. |
+| `success_status`, `failed_status`, `degraded_status` | HTTP codes for passing, failing and degraded snapshots. Defaults are 200, 500 and `success_status`. |
 | `success_headers`, `failed_headers` | Response headers or callbacks returning headers. |
 | `success_handler`, `failed_handler` | Override the JSON response with a callable receiving the result list. |
 | `application` | Callback returning a mapping of public application metadata. |
@@ -69,7 +77,7 @@ for the separate Flask `EnvironmentDump` helper.
 
 ## Deployment probes
 
-`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=())`
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=(), timeout=None, parallel=False)`
 registers only the groups you supply. Use `init_app(app, prefix="")` for
 Flask or FastAPI and `django_urls()` for Django.
 See [Kubernetes probes](operations.md#kubernetes-probes).

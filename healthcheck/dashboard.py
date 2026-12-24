@@ -61,6 +61,8 @@ def _highlight(data):
         if kind != "key":
             if value in ('"failure"', "false"):
                 kind = "failure"
+            elif value == '"degraded"':
+                kind = "degraded"
             elif value in ('"success"', "true"):
                 kind = "success"
         yield kind, value
