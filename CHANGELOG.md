@@ -1,5 +1,12 @@
 # Healthcheck Changelog
 
+## [1.4.3](https://github.com/wangsha/python-healthcheck/compare/v1.4.2...v1.4.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* replace the pending FOSSA notice on PyPI with live runtime license badges ([6478609](https://github.com/wangsha/python-healthcheck/commit/64786093ca7ff6b39381f58d67087d4347ed03ba))
+
 ## [1.4.2](https://github.com/wangsha/python-healthcheck/compare/v1.4.1...v1.4.2) (2026-12-24)
 
 
