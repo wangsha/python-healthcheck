@@ -616,4 +616,10 @@ to add a contributor.
 
 Released under the [MIT license](LICENSE.txt).
 
+[FOSSA checks runtime dependencies](https://github.com/wangsha/python-healthcheck/actions/workflows/fossa.yml)
+on every push to `main`. The scan includes all optional integrations and excludes
+development, testing, linting and tooling dependencies.
+
+[![FOSSA runtime license report](https://app.fossa.com/api/projects/custom%2B14541%2Fgithub.com%2Fwangsha%2Fpython-healthcheck.svg?type=large)](https://app.fossa.com/projects/custom%2B14541%2Fgithub.com%2Fwangsha%2Fpython-healthcheck?ref=badge_large)
+
 Copyright © 2026–present Sha and python-healthcheck contributors.
