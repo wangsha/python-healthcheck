@@ -7,6 +7,7 @@
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB">
   <img alt="Async support" src="https://img.shields.io/badge/async-supported-00796B">
   <a href="https://app.codecov.io/gh/wangsha/python-healthcheck"><img alt="Codecov coverage" src="https://codecov.io/gh/wangsha/python-healthcheck/branch/main/graph/badge.svg"></a>
+  <a href="https://app.fossa.com/projects/custom%2B14541%2Fgithub.com%2Fwangsha%2Fpython-healthcheck?ref=badge_shield"><img alt="FOSSA runtime license status" src="https://app.fossa.com/api/projects/custom%2B14541%2Fgithub.com%2Fwangsha%2Fpython-healthcheck.svg?type=small"></a>
   <a href="LICENSE.txt"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-brightgreen.svg"></a>
 </p>
 
