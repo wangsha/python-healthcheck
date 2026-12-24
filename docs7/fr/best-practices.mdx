@@ -1,0 +1,49 @@
+---
+title: "Contrôles de santé Python prêts pour la production"
+description: "Choisissez Réponses d'échec, latence budgétaire et récupération des tests."
+---
+
+traduction automatique · Chrome · [English](/best-practices)
+
+Commencez par une question par chèque. Que doit-il se passer si cela échoue ? Pour une API de commandes, une défaillance de la base de données peut empêcher toutes les écritures alors qu'un service de recommandation lent supprime uniquement les suggestions. Traiter les deux comme fatal peut mettre un contrôle fonctionnel hors ligne.
+
+## Choisissez la réponse d'échec
+
+| extrémité | Question | Exemple | En cas d'échec répété |
+| --- | --- | --- | --- |
+| `/livez` | Ce processus peut-il répondre ? | Servir un groupe de vie vide | Kubernetes peut redémarrer le conteneur |
+| `/readyz` | Cette instance peut-elle accepter le trafic ? | Accédez à la base de données des commandes requises | Kubernetes le supprime des points de terminaison prêts |
+| `/startupz` | L'initialisation est-elle terminée ? | Modèle local chargé | Le Kubelet peut redémarrer un conteneur bloqué |
+| `/healthcheck` | Qu'est-ce qui est dégradé ? | Cache Redis ou passerelle de paiement en option | Inspecter le rapport et alerter le propriétaire |
+
+Une panne de base de données partagée affecte chaque réplica. Leur redémarrage ajoute de la pression de connexion pendant la récupération. Gardez cette dépendance hors de la vivacité. Si seulement certains itinéraires l'utilisent, décidez si la mise hors service de toute l'instance est utile.
+
+[Simuler une panne](/fr/demo) ou copiez le [Configuration de la sonde](/fr/operations#kubernetes-probes).
+
+## Latence et chargement liés
+
+Les contrôles s'exécutent dans l'ordre d'enregistrement, y compris les contrôles asynchrones mixtes. Avec un délai d'attente de deux secondes, deux vérifications de 400 ms et une attente de 200 ms de piscine, laissent une seconde pour la planification et les autres frais généraux. Une seule nouvelle tentative peut consommer la majeure partie de cette marge. Utilisez les délais des clients pour l'acquisition, la connexion, l'exécution des relevés et les lectures. Évitez les tentatives non limitées. Un délai d'expiration de la sonde seul ne peut pas annuler un appel de conducteur bloqué.
+
+- Pour PostgreSQL, empruntez une connexion groupée et exécutez une petite lecture telle que `SELECT 1`. Renvoyez-le même en cas d'erreur. Cela vérifie uniquement un chemin de lecture.
+- Pour Redis, utilisez un borné `PING`. Incluez-le dans la préparation uniquement lorsque le service ne peut pas servir sans lui.
+- Utilisez des fonctions synchrones pour bloquer les clients. FastApi et `await runner.run_async()` déplacent les vérifications synchrones vers les threads de travail. L'appel d'un client bloquant à l'intérieur d'une fonction asynchrone bloque toujours la boucle d'événements.
+
+À 30 répliques et à un intervalle de cinq secondes, une dépendance de préparation voit environ six vérifications par seconde avant les tentatives ou la surveillance externe. Budget pour ce trafic même lorsque le service n'a pas d'utilisateurs.
+
+## Contrôler la fraîcheur
+
+Les sondes Kubernetes fonctionnent toujours à neuf. Un tableau de bord met en cache le succès pendant 27 secondes et l'échec pendant 9 secondes par défaut. Un opérateur peut donc voir un résultat différent de l'équilibreur de charge. Afficher l'horodatage de la vérification lors de l'enquête. Utilisez `cache=False` pour les résultats en direct ou réglez les deux TTL aux besoins de l'opérateur. Utilisez un nom de fonction unique par vérification et séparez les préfixes de cache partagé pour chaque environnement, service et politique d'accès.
+
+## Gardez les diagnostics privés
+
+Exposez les sondes d'état uniquement en interne. Restreindre le point de terminaison complet à la limite du réseau. Définissez `details_password` à partir d'un Secret Manager pour la rédaction de sortie et utilisez TLS. Vérifiez les noms, le calendrier et les métadonnées restent visibles. Ne renvoyez jamais un DSN, un jeton d'accès, un identifiant client ou un message d'exception brut. Évitez de consigner les pannes sensibles. Gardez les snapshots frais privilégiés hors des caches et des traces.
+
+## Vérifier le contrat
+
+1. Commencez en bonne santé. Attendez-vous à 200 de chaque sonde configurée et inspectez JSON et HTML.
+2. Simulez un délai d'attente dans la dépendance requise. Vérifier que la disponibilité renvoie 503 avec Just `failed`, la vivacité reste à 200 et la réponse répond au budget.
+3. restaurer la dépendance. Vérifier que la disponibilité récupère lors de la prochaine demande sans redémarrage. Testez l'expiration du tableau de bord séparément.
+4. Supprimez les informations d'identification et vérifiez à la fois HTML et JSON pour la sortie privée. Répétez après une demande autorisée pour détecter les fuites de cache.
+5. Vérifiez une télémétrie d'exécution réelle. Gardez les étiquettes stables et vérifiez les hits du cache séparément. Voir [Métriques et traces](/fr/operations#metrics-and-traces).
+
+Les [Exemples exécutables](/fr/examples) démontrent la séquence de pannes et de récupération sans nécessiter une infrastructure en direct.

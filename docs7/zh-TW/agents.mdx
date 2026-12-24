@@ -1,0 +1,30 @@
+---
+title: "編碼員"
+description: "安裝編碼代理技能並查看產生的整合。"
+---
+
+自動翻譯 · Chrome · [English](/agents)
+
+新增或查看服務健康檢查時，請使用 **python-healthcheck** 技能。 它包括五個可運行的 Python 範例和有關駕駛員超時、回應合約和 Kubernetes 行為的指南。
+
+## 在目標項目中安裝
+
+查看 [技能來源](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck) 並從安裝 Node.js 和 NPM 的服務儲存庫中執行以下操作。
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+提示時選擇您的代理商和專案範圍。 該技能提供指導。 使用專案的套件管理器單獨新增 Python 套件。 參見[框架安裝](/zh-TW/examples)。
+
+## 範例任務
+
+> 在此 FastAPI 訂單服務中使用 python-healthcheck 技能。 接受訂單需要 PostgreSQL。 Redis 只會加快讀數。 保留現有 URL、公開內部直播和準備情況，並在沒有即時資料庫的情況下測試資料庫故障和復原。 報告預期的探針代碼。
+
+審查結果反對 [生產清單](/zh-TW/best-practices)。 在此範例中，Redis 中斷應該會保留服務。 PostgreSQL 中斷應該會在進程保持生存期間使準備失敗。
+
+## 參考資料
+
+- [機器可讀文件索引](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [公共 API 和預設](/zh-TW/api)
+- [貢獻者說明](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) 關於圖書館本身的更改

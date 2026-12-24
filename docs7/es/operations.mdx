@@ -1,0 +1,84 @@
+---
+title: "operaciones"
+description: "Configure las sondas de Kubernetes, el almacenamiento en caché de Redis compartido, las métricas y los seguimientos."
+---
+
+traducción automática · Chrome · [English](/operations)
+
+Instala solo lo que necesites. Por ejemplo, `python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` incluye el panel de Fastapi, el backend de Redis y el cliente Prometheus. Todos los ejemplos siguientes utilizan una función de verificación existente llamada `db_check`.
+
+<a id="shared-redis-cache"></a>
+
+## Caché de redis compartido
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+Utilice una instancia de Redis privada y un prefijo distinto para cada servicio, entorno, conjunto de verificación y política de acceso. Utilice TLS para conexiones remotas. Cada resultado es JSON y caduca con su propio TTL. Si Redis no está disponible, las comprobaciones se ejecutan localmente y las escrituras de caché fallidas no cambian su resultado. El corredor async mueve el acceso del cliente a los subprocesos de trabajo. Pase un cliente síncrono incluso cuando use Fastapi.
+
+Las verificaciones protegidas solo escriben la salida redactada. Solicitudes desbloqueadas y nuevas carreras que evitan Redis. Nunca pase una instantánea de diagnóstico privilegiada a un caché público.
+
+<a id="metrics-and-traces"></a>
+
+## Métricas y trazas
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+Registre un observador Prometheus por registro. Exponga el registro a través del punto final de métricas internas de su aplicación. `healthcheck_up` registra el último resultado, `healthcheck_duration_seconds` es un histograma y `healthcheck_failures_total` fallas en los recuentos. La etiqueta `check` es el nombre de la función. Manténgalo estable y libre de datos personales.
+
+OpenTelemetry utiliza los proveedores de medidores y rastreadores configurados de su aplicación. Sin proveedores de SDK, la API no exporta datos. Pase `meter_provider` y `tracer_provider` explícitamente si es necesario. Cada ejecución produce un intervalo de `healthcheck.run`, una `healthcheck.duration` medición en segundos y un recuento de `healthcheck.executions`. La biblioteca solo adjunta los nombres de los cheques y las banderas de pase. Las lecturas en caché no incrementan las métricas de ejecución.
+
+<a id="kubernetes-probes"></a>
+
+## Sondas de Kubernetes
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+Para Django, añada `probes.django_urls()` a `urlpatterns` en su lugar. Solo los grupos configurados tienen rutas. Una lista vacía pasa cuando el proceso puede atender la solicitud. Mantenga las dependencias externas fuera de la vida para que una interrupción de la base de datos no reinicie a todos los trabajadores. Establecer tiempos de espera en cheques.
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+Las sondas omiten cachés y devuelven texto sin formato con HTTP 200 o 503. Nunca devuelven la salida de diagnóstico. Manténgalos en rutas internas. No se requiere ningún cliente de Kubernetes, credenciales de clúster o dependencia adicional en tiempo de ejecución.

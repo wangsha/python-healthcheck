@@ -1,0 +1,101 @@
+---
+title: "框架和可执行示例"
+description: "运行 Flask、Fastapi、Django、Worker 和 Prometheus 示例。"
+---
+
+自动翻译 · Chrome · [English](/examples)
+
+选择与您的应用程序相匹配的额外内容。 默认的诊断路由返回 JSON。 为仪表板请求 `Accept: text/html`。 以下所有示例都使用模拟数据库。 将其替换为您服务中的有界操作。
+
+## 长颈瓶
+
+```sh
+python -m pip install "python-healthcheck[flask]"
+```
+
+```python
+from flask import Flask
+from healthcheck import HealthCheck
+
+app = Flask(__name__)
+
+
+def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+```
+
+在应用程序工厂中首先创建检查对象并在设置期间调用 `health.init_app(app, "/healthcheck")`。
+
+## 法塔皮
+
+```sh
+python -m pip install "python-healthcheck[fastapi]" uvicorn
+```
+
+```python
+from fastapi import FastAPI
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+app = FastAPI()
+
+
+async def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+KubernetesProbes(liveness=[], readiness=[database_check]).init_app(app)
+```
+
+另存为 `service.py` 并运行 `uvicorn service:app`。 在检查中使用应用程序的异步驱动程序。 以同步检查换行阻止驱动程序。
+
+## 姜戈
+
+```sh
+python -m pip install "python-healthcheck[django]"
+```
+
+附加到现有的 URLConf。 保留项目的设置和中间件。
+
+```python
+from django.urls import path
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+
+def database_check():
+    return True, "available"
+
+
+health = HealthCheck(checkers=[database_check])
+urlpatterns.append(path("healthcheck", health.as_django_view()))
+urlpatterns.extend(KubernetesProbes(liveness=[], readiness=[database_check]).django_urls())
+```
+
+## 运行完整示例
+
+从安装了 UV 的 [存储库签出](https://github.com/wangsha/python-healthcheck) 中，一次运行这些命令。 在同一端口上启动另一个服务器之前，使用 Ctrl+C 停止正在运行的服务器。
+
+```sh
+cd skills/python-healthcheck/examples
+uv run --no-project --with python-healthcheck worker.py
+uv run --no-project --with python-healthcheck worker.py --offline
+uv run --no-project --with 'python-healthcheck[prometheus]' metrics.py
+uv run --no-project --with 'python-healthcheck[flask]' flask_service.py
+uv run --no-project --with 'python-healthcheck[fastapi]' --with uvicorn uvicorn fastapi_service:app
+uv run --no-project --with 'python-healthcheck[django]' django_service.py runserver 127.0.0.1:8000 --noreload
+```
+
+离线工作者故意使用代码 1 退出。 指标示例会发出 Prometheus 文本。 每个 Web 示例提供以下请求。
+
+```sh
+curl -i http://127.0.0.1:8000/livez
+curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8000/healthcheck
+```
+
+在所选示例中将 `online = True` 更改为 `False` 并重新启动它。 分别期望 HTTP 200、503 和 500。 存储库的 [示例检查](https://github.com/wangsha/python-healthcheck/blob/main/scripts/check_examples.py) 也在同一过程中进行恢复。

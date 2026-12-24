@@ -1,0 +1,41 @@
+---
+title: "Commencer"
+description: "Exécutez votre première vérification de dépendance dans un service ou un travailleur Python."
+---
+
+traduction automatique · Chrome · [English](/)
+
+Exécutez les mêmes vérifications de dépendance chez un employé, dans une sonde de déploiement ou derrière un point de terminaison Flask, FastApi ou Django. Chaque vérification renvoie un résultat booléen et un résultat JSON-serializable. Utilisez un nom de fonction unique pour chaque dépendance.
+
+- [Ouvrir le tableau de bord en direct](/fr/demo#explore-the-dashboard)
+- [Essayez le simulateur de sonde](/fr/demo)
+- [Choisissez votre cadre](/fr/examples)
+
+Exécutez `uvx python-healthcheck demo` pour ouvrir un tableau de bord local avec des dépendances simulées. Voir [Meilleures pratiques de production](/fr/best-practices) pour décider de ce qui appartient à chaque sonde ou [Installer la compétence de l'agent](/fr/agents) pour ajouter des vérifications à un service existant.
+
+## Première vérification
+
+Installez avec `python -m pip install python-healthcheck`. Sélectionnez un extra Web tel que `python -m pip install "python-healthcheck[flask]"` pour servir le tableau de bord.
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+Utilisez `await runner.run_async()` pour des contrôles synchrones et asynchrones mixtes. Pour servir la même vérification avec Flask ou Fastapi, utilisez `HealthCheck(app, "/healthcheck", checkers=[disk_space])`. Pour Django, passez `HealthCheck(checkers=[disk_space]).as_django_view()` à `path()`.
+
+![Tableau de bord avec un délai d'attente simulé](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## Protéger les diagnostics
+
+Le point de terminaison par défaut expose la sortie. Définissez `details_password` sur un secret non vide pour supprimer la sortie en HTML et JSON. Les noms, horaires et métadonnées restent publics. Utilisez TLS et gardez les secrets hors des métadonnées. Une demande autorisée exécute de nouveaux contrôles et contourne la mise en cache partagée. Les travaux planifiés de confiance peuvent utiliser `run_fresh(include_details=True)` et doivent garder ce résultat privé.

@@ -30,7 +30,7 @@ outage should make readiness fail while the process stays live.
 
 ## Reference material
 
-- [Machine-readable documentation index](llms.txt)
+- [Machine-readable documentation index](https://wangsha-python-healthcheck.docs7.io/llms.txt)
 - [Public API and defaults](api.md)
 - [Contributor instructions](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md)
   for changes to the library itself

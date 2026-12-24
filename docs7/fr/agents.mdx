@@ -1,0 +1,30 @@
+---
+title: "Agent de codage"
+description: "Installez la compétence de l'agent de codage et passez en revue une intégration générée."
+---
+
+traduction automatique · Chrome · [English](/agents)
+
+Utilisez la compétence **python-healthcheck** lors de l'ajout ou de la révision des contrôles de santé des services. Il comprend cinq exemples python exécutables et des conseils sur les délais d'expiration des conducteurs, les contrats de réponse et le comportement de Kubernetes.
+
+## Installer dans le projet cible
+
+Passez en revue le [Source des compétences](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck) et exécutez ce qui suit à partir du référentiel de services avec Node.js et npm installés.
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+Choisissez votre agent et la portée du projet lorsque vous y êtes invité. La compétence fournit des instructions. Ajoutez le package Python séparément avec le gestionnaire de packages du projet. Voir [Installation du cadre](/fr/examples).
+
+## Exemple de tâche
+
+> Utilisez la compétence python-healthcheck dans ce service de commandes FastApi. PostgreSQL est tenu d'accepter les commandes. Redis accélère uniquement les lectures. Conservez les URL existantes, exposez la vivacité et la disponibilité internes, et testez les défaillances et la récupération de la base de données sans base de données en direct. Signalez les codes de sonde attendus.
+
+Examinez le résultat par rapport à [La liste de contrôle de production](/fr/best-practices). Dans cet exemple, une panne de Redis doit laisser le service prêt. Une panne de PostgreSQL devrait échouer à l'état de préparation pendant que le processus reste en ligne.
+
+## Matériel de référence
+
+- [Index de documentation lisible par machine](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [API publique et valeurs par défaut](/fr/api)
+- [Instructions de contributeur](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) Pour les modifications apportées à la bibliothèque elle-même

@@ -1,0 +1,101 @@
+---
+title: "Cadres et exemples exécutables"
+description: "Exécutez des exemples Flask, Fastapi, Django, Worker et Prometheus."
+---
+
+traduction automatique · Chrome · [English](/examples)
+
+Choisissez le supplément qui correspond à votre application. La route de diagnostic par défaut renvoie JSON. Demande `Accept: text/html` pour le tableau de bord. Tous les exemples ci-dessous utilisent une base de données simulée. Remplacez-le par une opération limitée dans votre service.
+
+## Ballon
+
+```sh
+python -m pip install "python-healthcheck[flask]"
+```
+
+```python
+from flask import Flask
+from healthcheck import HealthCheck
+
+app = Flask(__name__)
+
+
+def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+```
+
+Dans une usine d'applications, créez d'abord l'objet de vérification et appelez `health.init_app(app, "/healthcheck")` lors de la configuration.
+
+## Fastapi
+
+```sh
+python -m pip install "python-healthcheck[fastapi]" uvicorn
+```
+
+```python
+from fastapi import FastAPI
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+app = FastAPI()
+
+
+async def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+KubernetesProbes(liveness=[], readiness=[database_check]).init_app(app)
+```
+
+Enregistrez sous `service.py` et exécutez `uvicorn service:app`. Utilisez le pilote asynchrone de l'application dans la vérification. Enveloppez les pilotes bloquants dans les vérifications synchrones.
+
+## django
+
+```sh
+python -m pip install "python-healthcheck[django]"
+```
+
+Ajoutez à une URLConf existante. Conservez les paramètres et le middleware du projet.
+
+```python
+from django.urls import path
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+
+def database_check():
+    return True, "available"
+
+
+health = HealthCheck(checkers=[database_check])
+urlpatterns.append(path("healthcheck", health.as_django_view()))
+urlpatterns.extend(KubernetesProbes(liveness=[], readiness=[database_check]).django_urls())
+```
+
+## Exécutez les exemples complets
+
+À partir d'un [Paiement du référentiel](https://github.com/wangsha/python-healthcheck) avec UV installé, exécutez ces commandes une par une. Arrêtez un serveur en cours d'exécution avec Ctrl+C avant d'en lancer un autre sur le même port.
+
+```sh
+cd skills/python-healthcheck/examples
+uv run --no-project --with python-healthcheck worker.py
+uv run --no-project --with python-healthcheck worker.py --offline
+uv run --no-project --with 'python-healthcheck[prometheus]' metrics.py
+uv run --no-project --with 'python-healthcheck[flask]' flask_service.py
+uv run --no-project --with 'python-healthcheck[fastapi]' --with uvicorn uvicorn fastapi_service:app
+uv run --no-project --with 'python-healthcheck[django]' django_service.py runserver 127.0.0.1:8000 --noreload
+```
+
+Le travailleur hors ligne sort intentionnellement avec le code 1. L'exemple de métriques émet le texte Prometheus. Chaque exemple Web répond aux demandes suivantes.
+
+```sh
+curl -i http://127.0.0.1:8000/livez
+curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8000/healthcheck
+```
+
+Remplacez `online = True` par `False` dans l'exemple choisi et redémarrez-le. Attendez-vous respectivement à HTTP 200, 503 et 500. Le référentiel [Exemples de vérifications](https://github.com/wangsha/python-healthcheck/blob/main/scripts/check_examples.py) exerce également la récupération dans le même processus.

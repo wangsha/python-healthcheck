@@ -1,5 +1,11 @@
 {% extends "base.html" %}
 
+{% block announce %}
+  {% if page and page.is_page %}
+    <a href="{{ page.canonical_url }}">Read this guide on Docs7 ↗</a>
+  {% endif %}
+{% endblock %}
+
 {% block scripts %}
   {{ super() }}
   {% include "partials/context7.html" %}

@@ -1,0 +1,76 @@
+---
+title: "API 参考"
+description: "查找 Runner 方法、Web 适配器、默认值和响应合约。"
+---
+
+自动翻译 · Chrome · [English](/api)
+
+[开始](/zh-CN) · [网络示例](/zh-CN/examples) · [操作](/zh-CN/operations)
+
+## 独立跑步者
+
+从 `healthcheck` 导入 `CheckRunner`。 每个检查都是一个没有必需参数返回`(passed, output)`的函数。 使用布尔值和 JSON 序列化值。 函数名称标识报表、缓存和指标中的检查。
+
+| 方法 | 结果 |
+| --- | --- |
+| `add_check(func)` | 在执行顺序中注册检查。 |
+| `run()` | 启用时使用缓存返回同步检查的快照。 |
+| `await run_async()` | 为异步或混合检查返回相同的快照。 同步检查在工作线程中运行。 |
+| `run_check(checker)` | 执行一项同步检查并返回其原始结果。 |
+| `run_fresh(success_ttl=None, *, include_details=False)` | 在不读取或写入缓存的情况下运行所有检查。 返回按检查名称键入的原始结果。 |
+| `await run_fresh_async(success_ttl=None, *, include_details=False)` | 运行新的异步或混合检查并返回相同的映射。 |
+
+快照包含 `status`、`timestamp`、`summary`、`failed_checks` 和 `results`。 失败首先出现。 摘要添加了单个检查的持续时间，包括缓存的结果。 见[JSON 示例](https://github.com/wangsha/python-healthcheck#json-api)。
+
+### 构造函数选项
+
+这些关键字参数也适用于 `HealthCheck`。
+
+| 论据 | 默认 | 行为 |
+| --- | --- | --- |
+| `checkers` | `None` | 初始检查列表。 |
+| `cache` | `True` | 设置为 `False` 以绕过内存和外部缓存。 |
+| `success_ttl`, `failed_ttl` | `27`, `9` | 分别保留通过和失败结果的秒数。 |
+| `cache_handler` | `None` | callable 返回带有 `get` 和项目分配的映射。 |
+| `details_password` | `None` | 非空密码以保护检查输出。 元数据保持公开。 |
+| `observers` | `()` | 执行`record(name, passed, seconds)`的观察者。 |
+| `log_on_failure` | `True` | 正常执行期间的日志失败。 |
+| `exception_handler` | `basic_exception_handler` | 接收检查器和异常类并返回结果对。 |
+
+`details_protected` 指示是否配置了密码。 `details_authorized` 在解锁请求或受信任的新运行期间为真。 仅在可信的作业中使用 `include_details=True`。 切勿将这些结果存储在公共缓存中。
+
+### 助手
+
+- `healthcheck.format_results(results.values())` 将新的结果映射转换为快照。
+- `healthcheck.discover_version(source)` 在文件或目录中搜索静态版本字符串，如果找不到版本，则返回 `None`。
+
+## 网络适配器
+
+`healthcheck.HealthCheck` 延伸 `CheckRunner`。 稍后使用 `HealthCheck(app, path)` 或稍后致电 `init_app(app, path)` 获取 Flask 和 FastAPI。 在 Django 中，将 `health.as_django_view()` 传递到 `path()`。 FastAPI 支持异步检查。 Flask 和 Django 使用同步检查。
+
+| 选项 | 目的 |
+| --- | --- |
+| `success_status`, `failed_status` | 用于传递和失败快照的 HTTP 代码。 默认值为 200 和 500。 |
+| `success_headers`, `failed_headers` | 响应头或回调返回头。 |
+| `success_handler`, `failed_handler` | 使用接收结果列表的可调用对象覆盖 JSON 响应。 |
+| `application` | 回调返回公共应用程序元数据的映射。 |
+| `version_source` | 用于版本发现的文件或目录。 |
+| `nonce` | 内联脚本和样式的每个请求的nonce回调。 |
+| `subdomain` | 将路由限制为 [特定的主机名](https://github.com/wangsha/python-healthcheck#subdomains)。 |
+
+有关 HTTP 基本凭据的 [密码保护](https://github.com/wangsha/python-healthcheck#protect-check-output)，请参见单独的 Flask `EnvironmentDump` 助手的 [环境诊断](https://github.com/wangsha/python-healthcheck#environment-diagnostics)。
+
+## 部署探针
+
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=())` 仅注册您提供的组。 使用 `init_app(app, prefix="")` 用于 Flask 或 FastAPI，使用 `django_urls()` 表示 Django。 见[Kubernetes 探测器](/zh-CN/operations#kubernetes-probes)。
+
+## 遥测
+
+- `healthcheck.telemetry.Prometheus(registry=None)` 在 Prometheus 注册表中注册状态、持续时间和失败指标。
+- `healthcheck.telemetry.OpenTelemetry(*, meter_provider=None, tracer_provider=None)` 使用提供的提供商或配置的全局提供商。
+
+在 `observers` 中传递实例。 见[指标和跟踪](/zh-CN/operations#metrics-and-traces)。
+
+## 共享缓存
+
+`healthcheck.redis.RedisCache(client, *, prefix)` 接受同步的 redis-py 客户端和所需的密钥前缀。 将实例传递为 `cache_handler`。 见[共享 Redis 缓存](/zh-CN/operations#shared-redis-cache)。

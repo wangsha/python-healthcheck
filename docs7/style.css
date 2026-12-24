@@ -1,0 +1,45 @@
+/* Keep the icon in sync with the navbar's light and dark text colors. */
+#localization-select-trigger::before {
+  content: "";
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 5h12M8 2v3m4 0c-1 6-5 10-10 13M5 9c1 3 3 5 6 7m1 6 5-12 5 12m-8-4h6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+#localization-select-content {
+  left: auto;
+  right: 0;
+}
+
+/* Share one flex row across Docs7's two navbar groups on desktop. */
+@media (min-width: 64rem) {
+  #navbar div:has(> .topbar-right-container) {
+    gap: 0.5rem;
+  }
+
+  #navbar div:has(> .topbar-right-container) > div,
+  #navbar div:has(> div > #localization-select-trigger) {
+    display: contents;
+  }
+
+  #navbar #search-bar-entry {
+    margin-left: auto;
+  }
+
+  #navbar div:has(> #localization-select-trigger) {
+    order: 1;
+  }
+
+  #navbar .navbar-link[href^="https://github.com/"],
+  #navbar .navbar-link[href^="https://github.com/"] ~ button {
+    order: 2;
+  }
+}
+
+@media (max-width: 30rem) {
+  #localization-select-trigger span {
+    display: none;
+  }
+}

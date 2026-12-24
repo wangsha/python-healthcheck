@@ -1,0 +1,32 @@
+---
+title: "Demostraciones interactivas"
+description: "Simule una interrupción y explore el panel de servicio sin instalar Python."
+---
+
+traducción automática · Chrome · [English](/demo)
+
+Un servicio de pedidos necesita su base de datos para aceptar tráfico. Su caché opcional puede fallar sin interrumpir los pedidos. Cambie una dependencia para ver las respuestas que devolvería una instancia en ejecución. Esta simulación se ejecuta completamente en su navegador.
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[Abra el simulador de sonda](https://wangsha.github.io/python-healthcheck/demo/)
+
+El punto final de diagnóstico verifica ambas dependencias con el almacenamiento en caché deshabilitado. La preparación verifica solo la base de datos. El punto final de Liveness responde siempre que el proceso puede servir a HTTP. Kubernetes aplica sus propios umbrales de falla antes de cambiar el tráfico o reiniciar el contenedor.
+
+<a id="explore-the-dashboard"></a>
+
+## Explora el tablero
+
+[Abra el panel de control en vivo](https://wangsha.github.io/python-healthcheck/dashboard/). Cambie entre las instantáneas de interrupción simulada y la recuperación, filtre las comprobaciones y expanda el JSON sin procesar. El sitio genera ambas instantáneas en el momento de la compilación.
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## Ejecutar el panel de control local
+
+```sh
+uvx python-healthcheck demo
+```
+
+Abra [El tablero local](http://127.0.0.1:8080/healthcheck) y use la contraseña impresa en su terminal. Esta demostración separada simula un tiempo de espera de pago y devuelve intencionalmente HTTP 500. Comparar con el [respuesta sana](http://127.0.0.1:8080/healthy).

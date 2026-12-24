@@ -107,7 +107,7 @@ to main or a manual run on main can publish. Keep the public guide and skill
 examples aligned with the published Python API. The repository-level
 `context7.json` selects documentation for indexing.
 
-## Docs7 mirror
+## Primary documentation on Docs7
 
 Edit the Markdown files in `docs/`, then run `python scripts/generate_docs7.py`
 and commit the updated `docs7/*.mdx` files with the source changes. For new
@@ -115,5 +115,12 @@ pages, add a description in the generator and a navigation entry in
 `docs7/docs.json`. Run `python scripts/generate_docs7.py --check` to verify
 the mirror before pushing.
 
-Docs7 builds `docs7/` from `main`. GitHub Pages continues to serve the
+[Docs7](https://wangsha-python-healthcheck.docs7.io/) builds `docs7/` from `main`. GitHub Pages continues to serve the
 MkDocs site, interactive dashboard, probe simulator and screenshots.
+
+The default Docs7 version tracks `main`. Each release in the version menu
+has its own snapshot of the guides that existed at that tag. To add a release,
+fetch its Git tag, add a version with the matching page paths under
+`navigation.versions`, then run `python scripts/generate_docs7.py --archives`.
+Review and commit the generated files with the navigation update. The normal
+build uses committed snapshots so shallow checkouts work without fetching tags.

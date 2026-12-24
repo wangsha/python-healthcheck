@@ -1,0 +1,41 @@
+---
+title: "시작하기"
+description: "Python 서비스 또는 작업자에서 첫 번째 종속성 검사를 실행하십시오."
+---
+
+자동 번역 · Chrome · [English](/)
+
+작업자, 배포 프로브 또는 Flask, FastAPI 또는 Django 엔드포인트 뒤에서 동일한 종속성 검사를 실행합니다. 각 검사는 부울 및 JSON 직렬화 가능한 결과를 반환합니다. 각 종속성에 대해 고유한 함수 이름을 사용합니다.
+
+- [라이브 대시보드를 엽니다](/ko/demo#explore-the-dashboard)
+- [프로브 시뮬레이터를 사용해 보십시오](/ko/demo)
+- [프레임워크를 선택하십시오](/ko/examples)
+
+`uvx python-healthcheck demo`을 실행하여 시뮬레이션된 종속성으로 로컬 대시보드를 엽니다. 각 프로브에 속하는 항목을 결정하려면 [생산 모범 사례](/ko/best-practices)을 참조하거나 기존 서비스에 검사를 추가하려면 [에이전트 기술을 설치합니다](/ko/agents)를 참조하십시오.
+
+## 첫 번째 확인
+
+`python -m pip install python-healthcheck`으로 설치합니다. 대시보드를 제공하려면 `python -m pip install "python-healthcheck[flask]"`과 같은 웹 추가를 선택합니다.
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+혼합 동기식 및 비동기식 검사에는 `await runner.run_async()`을 사용합니다. Flask 또는 FastApi에서 동일한 검사를 제공하려면 `HealthCheck(app, "/healthcheck", checkers=[disk_space])`을 사용하십시오. Django의 경우 `HealthCheck(checkers=[disk_space]).as_django_view()`을 `path()`로 전달합니다.
+
+![시뮬레이션된 시간 초과가 있는 대시보드](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## 진단을 보호합니다
+
+기본 엔드포인트는 출력을 노출합니다. `details_password`을 HTML 및 JSON에서 출력을 수정하려면 비어 있지 않은 비밀로 설정합니다. 이름, 타이밍 및 메타데이터는 공개 상태로 유지됩니다. TLS를 사용하고 메타데이터에서 비밀을 유지합니다. 승인된 요청은 새로운 검사를 실행하고 공유 캐싱을 우회합니다. 신뢰할 수 있는 예약 작업은 `run_fresh(include_details=True)`을 사용할 수 있으며 해당 결과를 비공개로 유지해야 합니다.

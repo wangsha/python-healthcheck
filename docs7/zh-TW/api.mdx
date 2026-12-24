@@ -1,0 +1,76 @@
+---
+title: "api 參考"
+description: "尋找運行器方法、Web 適配器、預設值和回應合約。"
+---
+
+自動翻譯 · Chrome · [English](/api)
+
+[開始](/zh-TW) · [網路範例](/zh-TW/examples) · [作業](/zh-TW/operations)
+
+## 獨立跑步者
+
+從 `healthcheck` 導入 `CheckRunner`。 每個檢查都是沒有傳回 `(passed, output)` 所需的參數的函數。 使用布林值和 JSON 序列化值。 函數名稱 識別報告、快取和指標中的檢查。
+
+| 辦法 | 產物 |
+| --- | --- |
+| `add_check(func)` | 以執行順序註冊檢查。 |
+| `run()` | 啟用時使用快取傳回同步檢查的快照。 |
+| `await run_async()` | 為異步或混合檢查返回相同的快照。 同步檢查在工作執行緒中運行。 |
+| `run_check(checker)` | 執行一個同步檢查並傳回其原始結果。 |
+| `run_fresh(success_ttl=None, *, include_details=False)` | 在不讀取或寫入快取的情況下運行所有檢查。 返回按檢查名稱鍵入的原始結果。 |
+| `await run_fresh_async(success_ttl=None, *, include_details=False)` | 運行新的異步或混合檢查並返回相同的映射。 |
+
+快照包含 `status`、`timestamp`、`summary`、`failed_checks` 和 `results`。 失敗首先出現。 摘要增加了單一檢查的持續時間，包括快取的結果。 參見[json 例子](https://github.com/wangsha/python-healthcheck#json-api)。
+
+### 建構器選項
+
+這些關鍵字參數也適用於`HealthCheck`。
+
+| 辯詞 | 逋欠 | 表現 |
+| --- | --- | --- |
+| `checkers` | `None` | 支票的初始清單。 |
+| `cache` | `True` | 設定為 `False` 以繞過記憶體和外部快取。 |
+| `success_ttl`, `failed_ttl` | `27`, `9` | 分別保留通過和失敗的結果的秒數。 |
+| `cache_handler` | `None` | Callable 傳回具有 `get` 和項目分配的映射。 |
+| `details_password` | `None` | 保護檢查輸出的非空密碼。 元資料保持公開。 |
+| `observers` | `()` | 觀察者實施`record(name, passed, seconds)`。 |
+| `log_on_failure` | `True` | 正常執行期間的日誌故障。 |
+| `exception_handler` | `basic_exception_handler` | 接收檢查器和異常類別並傳回結果對。 |
+
+`details_protected` 指示是否配置密碼。 `details_authorized` 在解鎖請求或可信任的新鮮運行期間為真。 僅在受信任的工作中使用 `include_details=True`。 永遠不要將這些結果儲存在公共快取中。
+
+### 幫手
+
+- `healthcheck.format_results(results.values())` 將新結果映射轉換為快照。
+- `healthcheck.discover_version(source)` 搜尋檔案或目錄中的靜態版本字串，如果沒有找到版本，則傳回 `None`。
+
+## 網路適配器
+
+`healthcheck.HealthCheck` 擴展 `CheckRunner`。 使用 `HealthCheck(app, path)` 或稍後致電 `init_app(app, path)` 以取得燒瓶和 FastAPI。 在 Django 中，將 `health.as_django_view()` 傳遞給 `path()`。 FastAPI 支援異步檢查。 Flask 和 Django 使用同步檢查。
+
+| 選擇 | 目的 |
+| --- | --- |
+| `success_status`, `failed_status` | 傳遞和失敗快照的 HTTP 代碼。 預設值為 200 和 500。 |
+| `success_headers`, `failed_headers` | 回應標頭或回調 傳回標頭。 |
+| `success_handler`, `failed_handler` | 使用可呼叫接收結果清單覆蓋 JSON 回應。 |
+| `application` | Callback 傳回公共應用程式元資料的映射。 |
+| `version_source` | 用於版本發現的文件或目錄。 |
+| `nonce` | 每個請求 Nonce 回調對內聯腳本和樣式。 |
+| `subdomain` | 將路由限制為 [特定的主機名](https://github.com/wangsha/python-healthcheck#subdomains)。 |
+
+請參閱 [密碼保護](https://github.com/wangsha/python-healthcheck#protect-check-output) 的 HTTP 基本憑證，請參閱 [環境診斷](https://github.com/wangsha/python-healthcheck#environment-diagnostics) 的單獨 Flask `EnvironmentDump` 輔助。
+
+## 部署探針
+
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=())` 僅註冊您提供的群組。 將 `init_app(app, prefix="")` 用於燒瓶或 fastapi，使用 `django_urls()` 用於 django。 參見[Kubernetes 探針](/zh-TW/operations#kubernetes-probes)。
+
+## 遙測
+
+- `healthcheck.telemetry.Prometheus(registry=None)` 使用 Prometheus Registry 註冊狀態、持續時間和故障指標。
+- `healthcheck.telemetry.OpenTelemetry(*, meter_provider=None, tracer_provider=None)` 使用提供的提供者或配置的全域提供者。
+
+在 `observers` 中傳遞實例。 參見[指標和痕跡](/zh-TW/operations#metrics-and-traces)。
+
+## 共享快取
+
+`healthcheck.redis.RedisCache(client, *, prefix)` 接受同步 Redis-Py 用戶端和所需的密鑰前綴。 將實例傳遞為 `cache_handler`。 參見[共享 redis 快取](/zh-TW/operations#shared-redis-cache)。

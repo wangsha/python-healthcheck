@@ -1,0 +1,30 @@
+---
+title: "编码代理"
+description: "安装编码代理技能并查看生成的集成。"
+---
+
+自动翻译 · Chrome · [English](/agents)
+
+添加或查看服务健康检查时使用 **python-healthcheck** 技能。 它包括五个可运行的 Python 示例和有关驱动程序超时、响应合同和 Kubernetes 行为的指南。
+
+## 在目标项目中安装
+
+查看 [技能来源](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck) 并从安装了 Node.js 和 npm 的服务存储库中运行以下命令。
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+出现提示时选择您的代理和项目范围。 该技能提供指示。 使用项目的包管理器单独添加 Python 包。 见[框架安装](/zh-CN/examples)。
+
+## 示例任务
+
+> 使用此 FastAPI 订单服务中的 python-healthcheck 技能。 PostgreSQL 需要接受订单。 Redis 只加快读取速度。 保留现有 URL，公开内部活动和就绪，并在没有实时数据库的情况下测试数据库故障和恢复。 报告预期的探测代码。
+
+根据[生产清单](/zh-CN/best-practices)查看结果。 在本示例中，Redis 中断应使服务处于就绪状态。 PostgreSQL 中断应该会使进程保持运行状态时准备就绪失败。
+
+## 参考资料
+
+- [机器可读的文档索引](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [公共 API 和默认值](/zh-CN/api)
+- [贡献者说明](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) 对库本身的更改

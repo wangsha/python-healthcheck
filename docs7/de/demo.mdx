@@ -1,0 +1,32 @@
+---
+title: "Interaktive Demos"
+description: "Simulieren Sie einen Ausfall und erkunden Sie das Service-Dashboard, ohne Python zu installieren."
+---
+
+Automatische Übersetzung · Chrome · [English](/demo)
+
+Ein Orders-Service benötigt seine Datenbank, um den Datenverkehr zu akzeptieren. Sein optionaler Cache kann fehlschlagen, ohne die Bestellungen zu unterbrechen. Ändern Sie eine Abhängigkeit, um die Antworten anzuzeigen, die eine laufende Instanz zurückgeben würde. Diese Simulation läuft vollständig in Ihrem Browser.
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[Öffnen Sie den Sondensimulator](https://wangsha.github.io/python-healthcheck/demo/)
+
+Der Diagnoseendpunkt überprüft beide Abhängigkeiten bei deaktiviertem Caching. Bereitschaft prüft nur die Datenbank. Der Liveness-Endpunkt antwortet, wenn der Prozess HTTP bedienen kann. Kubernetes wendet seine eigenen Fehlerschwellenwerte an, bevor der Datenverkehr geändert oder der Container neu gestartet wird.
+
+<a id="explore-the-dashboard"></a>
+
+## Erkunden Sie das Dashboard
+
+[Öffnen Sie das Live-Dashboard](https://wangsha.github.io/python-healthcheck/dashboard/). Wechseln Sie zwischen simulierten Ausfall- und Wiederherstellungs-Snapshots, filtern Sie die Überprüfungen und erweitern Sie die Raw-JSON. Die Site generiert beide Snapshots zur Bauzeit.
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## Führen Sie das lokale Dashboard aus
+
+```sh
+uvx python-healthcheck demo
+```
+
+Öffnen Sie [Das lokale Dashboard](http://127.0.0.1:8080/healthcheck) und verwenden Sie das in Ihrem Terminal gedruckte Passwort. Diese separate Demo simuliert ein Zahlungszeitlimit und gibt absichtlich HTTP 500 zurück. Vergleichen Sie mit der [Gesunde Antwort](http://127.0.0.1:8080/healthy).

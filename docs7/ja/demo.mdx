@@ -1,0 +1,32 @@
+---
+title: "インタラクティブなデモ"
+description: "Python をインストールせずに、障害をシミュレートしてサービス ダッシュボードを調べます。"
+---
+
+自動翻訳 · Chrome · [English](/demo)
+
+オーダー サービスは、トラフィックを受け入れるためにデータベースが必要です。 オプションのキャッシュは、注文を中断せずに失敗する可能性があります。 依存関係を変更して、実行中のインスタンスが返す応答を確認します。 このシミュレーションは完全にブラウザで実行されます。
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[プローブ シミュレータを開きます](https://wangsha.github.io/python-healthcheck/demo/)
+
+診断エンドポイントは、キャッシュを無効にした両方の依存関係をチェックします。 Readiness はデータベースのみをチェックします。 Liveness エンドポイントは、プロセスが HTTP を提供できるときはいつでも応答します。 Kubernetes は、トラフィックの変更またはコンテナーの再起動の前に、独自の障害しきい値を適用します。
+
+<a id="explore-the-dashboard"></a>
+
+## ダッシュボードを調べます
+
+[ライブ ダッシュボードを開きます](https://wangsha.github.io/python-healthcheck/dashboard/). シミュレートされた停止と回復のスナップショットを切り替え、フィルタ チェックを行い、生の JSON を展開します。 サイトはビルド時に両方のスナップショットを生成します。
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## ローカル ダッシュボードを実行します
+
+```sh
+uvx python-healthcheck demo
+```
+
+[ローカル ダッシュボード](http://127.0.0.1:8080/healthcheck) を開き、ターミナルに印刷されたパスワードを使用します。 この別のデモは、支払いタイムアウトをシミュレートし、意図的に HTTP 500 を返します。 [健全な対応](http://127.0.0.1:8080/healthy) と比較してください。

@@ -1,0 +1,49 @@
+---
+title: "Verificaciones de estado de Python listas para la producción"
+description: "Elija las respuestas de falla, la latencia del presupuesto y la recuperación de prueba."
+---
+
+traducción automática · Chrome · [English](/best-practices)
+
+Comience con una pregunta por cheque. ¿Qué debería pasar si falla? Para una API de pedidos, una falla en la base de datos puede evitar todas las escrituras, mientras que un servicio de recomendación lento solo elimina las sugerencias. Tratar a ambos como fatales puede desviar una salida en funcionamiento.
+
+## Elija la respuesta de falla
+
+| punto final | Pregunta | Ejemplo | En fracaso repetido |
+| --- | --- | --- | --- |
+| `/livez` | ¿Este proceso puede responder? | Servir a un grupo de vida vacía | Kubernetes puede reiniciar el contenedor |
+| `/readyz` | ¿Puede esta instancia aceptar tráfico? | llegar a la base de datos de pedidos requeridas | Kubernetes lo elimina de los puntos finales listos |
+| `/startupz` | ¿Ha terminado la inicialización? | Modelo local cargado | El kubelet puede reiniciar un contenedor paralizado |
+| `/healthcheck` | ¿Qué es degradado? | Caché de Redis opcional o pasarela de pago | Inspeccione el informe y avise al propietario |
+
+Una interrupción de la base de datos compartida afecta a todas las réplicas. Reiniciarlos agrega presión de conexión durante la recuperación. Mantenga esa dependencia fuera de la vida. Si solo algunas rutas lo usan, decida si la toma de servicio completa de la instancia completa.
+
+[simular una interrupción](/es/demo) o copie el [Configuración de la sonda](/es/operations#kubernetes-probes).
+
+## Latencia enlazada y carga
+
+Las verificaciones se ejecutan en orden de registro, incluidas las comprobaciones asincrónicas mixtas. Con un tiempo de espera de preparación de dos segundos, dos controles de 400 ms y una espera de grupo de 200 ms dejan un segundo para la programación y otros gastos generales. Un solo reintento puede consumir la mayor parte de ese margen. Utilice los plazos de cliente para la adquisición, conexión, ejecución de declaraciones y lecturas. Evite los reintentos ilimitados. Un tiempo de espera de la sonda por sí solo no puede cancelar una llamada al conductor bloqueado.
+
+- Para PostgreSQL, tome prestada una conexión agrupada y ejecute una pequeña lectura como `SELECT 1`. devuélvelo incluso por error. Esto verifica solo una ruta de lectura.
+- Para Redis, use un `PING` acotado. Inclúyalo solo cuando el servicio no pueda servir sin él.
+- Utilice funciones síncronas para bloquear clientes. Fastapi y `await runner.run_async()` mueven comprobaciones síncronas a subprocesos de trabajo. Llamar a un cliente de bloqueo dentro de una función asíncrona aún bloquea el bucle de eventos.
+
+Con 30 réplicas y un intervalo de cinco segundos, una dependencia de preparación ve unas seis verificaciones por segundo antes de los reintentos o el monitoreo externo. Presupuesto para ese tráfico incluso cuando el servicio no tiene usuarios.
+
+## controlar la frescura
+
+Las sondas de Kubernetes siempre funcionan frescas. Un tablero almacena el éxito durante 27 segundos y falla durante 9 segundos por defecto. Por lo tanto, un operador puede ver un resultado diferente del equilibrador de carga. Muestre la marca de tiempo de verificación al investigar. Use `cache=False` para obtener resultados en vivo o sintonice ambos TTL según las necesidades del operador. Utilice un nombre de función único por cheque y prefijos de caché compartidos separados para cada entorno, servicio y política de acceso.
+
+## Mantenga los diagnósticos privados
+
+Exponga las sondas de solo estado internamente. Restrinja el punto final completo en el límite de red. Establezca `details_password` desde un administrador secreto para la redacción de salida y use TLS. Comprobar nombres, tiempo y metadatos permanecen visibles. Nunca devuelva un DSN, un token de acceso, un identificador de cliente o un mensaje de excepción sin procesar. Evite registrar fallas sensibles. Mantenga instantáneas nuevas y privilegiadas fuera de los cachés y los rastros.
+
+## Verificar el contrato
+
+1. Comience saludable. Espere 200 de cada sonda configurada e inspeccione JSON y HTML.
+2. Simule un tiempo de espera en la dependencia requerida. Verifique que la preparación devuelve 503 con solo `failed`, la vida se mantiene en 200 y la respuesta cumple con el presupuesto.
+3. Restaurar la dependencia. Verifique que la disponibilidad se recupere en la siguiente solicitud sin reinicio. Prueba de caducidad del panel de prueba por separado.
+4. Elimine las credenciales y verifique HTML y JSON para la salida privada. Repita después de una solicitud autorizada para detectar fugas de caché.
+5. Comprobar una ejecución real incrementa la telemetría. Mantenga las etiquetas estables y verifique los golpes de caché por separado. ver [Métricas y trazas](/es/operations#metrics-and-traces).
+
+El [Ejemplos ejecutables](/es/examples) demuestra la secuencia de interrupción y recuperación sin necesidad de infraestructura en vivo.

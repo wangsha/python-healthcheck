@@ -1,0 +1,77 @@
+---
+title: "Betreuerhandbuch"
+description: "Richten Sie das Repository ein, führen Sie Schecks aus und veröffentlichen Sie Releases."
+---
+
+Automatische Übersetzung · Chrome · [English](/maintainers)
+
+## Repository-Setup
+
+1. Verwenden Sie `main` als Standardzweig. Aktivieren Sie Aktionen, abhängige Versionsaktualisierungen und Code-Scannen. Der CodeQL-Workflow bietet ein erweitertes Setup für Python und Aktionen. Vermeiden Sie neben ihm das Standard-CodeQL-Setup von GitHub.
+2. Aktivieren Sie GitHub-Aktionen, um Pull-Anforderungen zu erstellen. Release Bitte liest konventionelle Commits und bereitet eine Version und Changelog PR vor. Wenn Verzweigungsregeln PR-Prüfungen erfordern, verwenden Sie bitte ein GitHub-App-Token für die Freigabe oder lösen Sie die Überprüfungen manuell aus, wenn GitHub Ereignisse aus `GITHUB_TOKEN` unterdrückt.
+3. Erstellen Sie die `pypi` GitHub-Umgebung und beschränken Sie die Bereitstellung auf `main`. Konfigurieren Sie [Pypi anstehender vertrauenswürdiger Verlag](https://pypi.org/manage/account/publishing/) für `python-healthcheck`, Eigentümer `wangsha`, Repository `python-healthcheck`, Workflow `publish.yml` und Umgebung `pypi`. Es wird kein Pypi-Token benötigt.
+4. Behalten Sie `id-token: write` im CI-Abdeckungsjob für die CodeCoV-OIDC-Authentifizierung bei. Es wird kein CodeCoV-Geheimnis benötigt. OpenSSF Scorecard lädt Sarif auf GitHub hoch und veröffentlicht öffentliche Partituren für dieses öffentliche Projekt.
+
+## Lizenzscannen
+
+Fossa scannt die Laufzeitabhängigkeiten in `uv.lock`, einschließlich aller optionalen Extras. Halten Sie die ausgeschlossenen Entwicklungsgruppen in `.fossa.yml` synchron mit `pyproject.toml`. Vergleichen Sie `fossa analyze --output` mit `uv export --locked --all-extras --no-default-groups --no-emit-project --no-hashes`, wenn Sie die Gruppen ändern.
+
+Speichern Sie ein Push-only [Fossa-Token](https://docs.fossa.com/docs/integrations/github-actions) als das Repository-Aktionsgeheimnis `FOSSA_API_KEY`. Führen Sie **FOSSA license scan** auf `main` aus, nachdem Sie das Geheimnis hinzugefügt haben. Nachfolgende Pushs zu `main` Analysieren Sie die gesperrten Abhängigkeiten und überprüfen Sie die Fossa-Richtlinien. Ohne das Geheimnis schlägt der Workflow vor der Analyse sowohl bei Pushs als auch bei manuellen Ausführungen fehl.
+
+## Releases
+
+Verwenden Sie `docs:` oder `docs(scope):` für Änderungen nur in der Dokumentation. Release verwendet Commit-Typen, daher löst ein `fix:`-Commit, das nur Markdown bearbeitet, weiterhin eine Patch-Version aus. Gewöhnliche `docs:` Commits löst weder eine Freigabe aus noch erscheinen sie in den Release Notes.
+
+Überprüfen Sie die Release-PR, einschließlich der Version in `pyproject.toml` und `uv.lock`. Nach dem Zusammenführen markieren Sie bitte das Commit und erstellen eine GitHub-Version. Derselbe Workflow testet und erstellt die markierte Revision, bevor der isolierte PYPI-Job einen kurzlebigen OIDC-Anmeldeinformationen anfordert. Der manuelle Workflow veröffentlicht die aktuelle Version auf `main`. Verwenden Sie es nur für eine unveröffentlichte Version. Überprüfen Sie die GitHub-Release und die Pypi-Artefakte, bevor Sie eine Version ankündigen.
+
+## Lokale Schecks
+
+```sh
+uv sync --locked --extra all --group tooling
+uv run --no-sync python -m pytest --cov --cov-report=term-missing
+uv build
+```
+
+Die Abdeckung misst ausführbare Python-Anweisungen in der gesamten Bibliothek. Der CI-Schwellenwert liegt bei 100%. Browser JavaScript, externe Dienste und GitHub-gehostete Workflows erfordern eine separate Validierung.
+
+## Lokale Haken
+
+Installieren Sie die Haken mit `uv sync --locked --extra all --group tooling` und führen Sie `uv run --no-sync pre-commit install` einmal pro Checkout aus. Führen Sie `uv run --no-sync pre-commit run --all-files` für eine vollständige Überprüfung aus. Die Haken verwenden die gesperrte Ruff-Version in einer isolierten Umgebung. Überprüfen Sie alle automatischen Änderungen und richten Sie sie aus, bevor Sie das Commit erneut versuchen.
+
+## SonarQube Wolke
+
+Importieren Sie das Repository in die SonarQube Cloud. Wählen Sie CI-Analyse und deaktivieren Sie die automatische Analyse für dieses Projekt, um doppelte Berichte zu vermeiden. Fügen Sie in den GitHub-Aktionseinstellungen die Repository-Variablen `SONAR_ORGANIZATION` und `SONAR_PROJECT_KEY` mithilfe der Werte auf der Seite Projekt-Setup hinzu. Fügen Sie `SONAR_TOKEN` als Aktionsgeheimnis hinzu, bevor Sie die Variablen festlegen.
+
+Der Deckungsauftrag überprüft den vollständigen Verlauf und die Importe `coverage.xml`. Die Analyse wird auf Haupt-Pushes und Pull-Anforderungen im selben Repository ausgeführt. Fork- und Dependent-Pull-Anforderungen Überspringen Sie diesen Schritt. Im Repository gehört kein Token.
+
+## Mitwirkende Anerkennung
+
+Aktualisieren Sie die Beitragsliste aus dem Projektstamm. Ersetzen Sie `USERNAME` durch den GitHub-Griff und wählen Sie die entsprechenden Beitragsarten aus.
+
+```sh
+npx --yes @all-contributors/cli@7.2.2 add USERNAME code,doc
+npx --yes @all-contributors/cli@7.2.2 generate
+```
+
+Überprüfen und inszenieren sowohl `.all-contributorsrc` als auch `README.md`. Automatische Commits sind deaktiviert. Die optionale GitHub App All Contributors kann auch Recognition PRS öffnen, sobald sie im Repository installiert wurde.
+
+## Dokumentation und Agentenfertigkeit
+
+Führen Sie aus dem Repository-Stamm mit allen installierten Extras
+
+```sh
+uv run --no-sync python scripts/check_examples.py
+npx skills add . --list
+uvx --python 3.12 --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
+uv run --no-project --no-build --python 3.12 --with jinja2 python -m scripts.build_dashboard
+```
+
+Vorschau der generierten Site mit `python -m http.server --bind 127.0.0.1 --directory site`. Der Pages-Workflow überprüft die beiden Kopien von `llms.txt` und baut auf Pull-Anforderungen auf. Nur ein Push auf Main oder ein manueller Lauf auf Main kann veröffentlichen. Halten Sie den öffentlichen Leitfaden und die Skill-Beispiele mit der veröffentlichten Python-API überein. Die Repository-Ebene `context7.json` wählt die Dokumentation für die Indizierung aus.
+
+## Primäre Dokumentation zu docs7
+
+Bearbeiten Sie die Markdown-Dateien in `docs/`, führen Sie dann `python scripts/generate_docs7.py` aus und übergeben Sie die aktualisierten `docs7/*.mdx`-Dateien mit den Änderungen der Quelle. Fügen Sie für neue Seiten eine Beschreibung im Generator und einen Navigationseintrag in `docs7/docs.json` hinzu. Führen Sie `python scripts/generate_docs7.py --check` aus, um den Spiegel vor dem Drücken zu überprüfen.
+
+[docs7](https://wangsha-python-healthcheck.docs7.io/) baut `docs7/` aus `main`. GitHub Pages bedient weiterhin die Mkdocs-Site, das interaktive Dashboard, den Sondensimulator und die Screenshots.
+
+Die Standard-DOCS7-Versionsspuren `main`. Jedes Release im Versionsmenü hat einen eigenen Schnappschuss der Anleitungen, die an diesem Tag vorhanden waren. Um ein Release hinzuzufügen, rufen Sie das Git-Tag ab, fügen Sie eine Version mit den übereinstimmenden Seitenpfaden unter `navigation.versions` hinzu und führen Sie dann `python scripts/generate_docs7.py --archives` aus. Überprüfen Sie die generierten Dateien mit dem Navigationsupdate und festlegen Sie sie. Der normale Build verwendet festgeschriebene Snapshots, sodass flache Kassen ohne Tags abrufen können.

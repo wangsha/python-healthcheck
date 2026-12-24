@@ -4,11 +4,11 @@
 
 ## Documentation
 
-- [Getting started](https://wangsha.github.io/python-healthcheck/): Minimal synchronous and asynchronous usage.
-- [Frameworks and examples](https://wangsha.github.io/python-healthcheck/examples/): Flask, FastAPI, Django, worker and Prometheus examples.
-- [Best practices](https://wangsha.github.io/python-healthcheck/best-practices/): Failure budgets, secrets, caching and recovery tests.
-- [Operations](https://wangsha.github.io/python-healthcheck/operations/): Kubernetes, Redis, Prometheus and OpenTelemetry.
-- [API reference](https://wangsha.github.io/python-healthcheck/api/): Methods, configuration and defaults.
+- [Getting started](https://wangsha-python-healthcheck.docs7.io/): Minimal synchronous and asynchronous usage.
+- [Frameworks and examples](https://wangsha-python-healthcheck.docs7.io/examples): Flask, FastAPI, Django, worker and Prometheus examples.
+- [Best practices](https://wangsha-python-healthcheck.docs7.io/best-practices): Failure budgets, secrets, caching and recovery tests.
+- [Operations](https://wangsha-python-healthcheck.docs7.io/operations): Kubernetes, Redis, Prometheus and OpenTelemetry.
+- [API reference](https://wangsha-python-healthcheck.docs7.io/api): Methods, configuration and defaults.
 
 ## Coding agents
 

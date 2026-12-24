@@ -1,0 +1,32 @@
+---
+title: "Démos interactives"
+description: "Simulez une panne et explorez le tableau de bord des services sans installer Python."
+---
+
+traduction automatique · Chrome · [English](/demo)
+
+Un service de commandes a besoin de sa base de données pour accepter le trafic. Son cache optionnel peut échouer sans interrompre les commandes. Modifier une dépendance pour voir les réponses qu'une instance en cours d'exécution renverrait. Cette simulation s'exécute entièrement dans votre navigateur.
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[Ouvrir le simulateur de sonde](https://wangsha.github.io/python-healthcheck/demo/)
+
+Le point de terminaison de diagnostic vérifie les deux dépendances avec la mise en cache désactivée. L'état de préparation ne vérifie que la base de données. Le point de terminaison Liveness répond chaque fois que le processus peut servir HTTP. Kubernetes applique ses propres seuils de défaillance avant de modifier le trafic ou de redémarrer le conteneur.
+
+<a id="explore-the-dashboard"></a>
+
+## Explorer le tableau de bord
+
+[Ouvrir le tableau de bord en direct](https://wangsha.github.io/python-healthcheck/dashboard/). Basculez entre les snapshots simulés de pannes et de récupération, filtrez les vérifications et développez le JSON brut. Le site génère les deux snapshots au moment de la construction.
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## Exécuter le tableau de bord local
+
+```sh
+uvx python-healthcheck demo
+```
+
+Ouvrez [Le tableau de bord local](http://127.0.0.1:8080/healthcheck) et utilisez le mot de passe imprimé dans votre terminal. Cette démo séparée simule un délai de paiement et renvoie intentionnellement HTTP 500. Comparez avec le [Réponse saine](http://127.0.0.1:8080/healthy).

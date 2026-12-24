@@ -1,0 +1,49 @@
+---
+title: "Produktionsbereite Python-Gesundheitsprüfungen"
+description: "Wählen Sie Fehlerreaktionen, Budgetlatenz und Testwiederherstellung."
+---
+
+Automatische Übersetzung · Chrome · [English](/best-practices)
+
+Beginnen Sie mit einer Frage pro Scheck. Was sollte passieren, wenn es fehlschlägt? Bei einer Orders-API kann ein Datenbankfehler alle Schreibvorgänge verhindern, während ein langsamer Empfehlungsdienst nur Vorschläge entfernt. Die Behandlung von beiden als tödlich kann eine funktionierende Kasse offline übernehmen.
+
+## Wählen Sie die Fehlerantwort
+
+| Endpunkt | Frage | Beispiel | Bei wiederholtem Ausfall |
+| --- | --- | --- | --- |
+| `/livez` | Kann dieser Prozess reagieren? | dienen einer leeren Lebendigkeitsgruppe | Kubernetes kann den Container neu starten |
+| `/readyz` | Kann diese Instanz Datenverkehr akzeptieren? | Erreichen Sie die erforderliche Auftragsdatenbank | Kubernetes entfernt es von bereiten Endpunkten |
+| `/startupz` | Ist die Initialisierung beendet? | Lokales Modell geladen | Das Kubelet kann einen blockierten Container neu starten |
+| `/healthcheck` | Was ist degradiert? | optionaler Redis-Cache oder Zahlungsgateway | Überprüfen Sie den Bericht und benachrichtigen Sie den Eigentümer |
+
+Ein freigegebener Datenbankausfall wirkt sich auf jedes Replikat aus. Wenn sie neu gestartet werden, wird der Verbindungsdruck während der Wiederherstellung erhöht. Halten Sie diese Abhängigkeit aus der Lebendigkeit heraus. Wenn nur einige Routen es verwenden, entscheiden Sie, ob die gesamte Instanz außer Betrieb genommen wird.
+
+[Simulieren Sie einen Ausfall](/de/demo) oder kopieren Sie die [Sondenkonfiguration](/de/operations#kubernetes-probes).
+
+## Gebundene Latenz und Belastung
+
+Schecks werden in der Registrierungsreihenfolge ausgeführt, einschließlich gemischter asynchroner Schecks. Mit einem Timeout von zwei Sekunden, zwei 400-ms-Prüfungen und einer Wartezeit von 200 ms lassen Sie eine Sekunde für die Planung und andere Overheads. Eine einzelne Wiederholung kann den größten Teil dieser Marge verbrauchen. Verwenden Sie Kundenfristen für den Erwerb, die Verbindung, die Ausführung von Anweisungen und das Lesen. Vermeiden Sie unbegrenzte Wiederholungen. Ein Sonden-Timeout allein kann einen blockierten Fahrerruf nicht abbrechen.
+
+- Leihen Sie für PostgreSQL eine gepoolte Verbindung aus und führen Sie eine kleine Lektüre wie `SELECT 1` aus. Geben Sie es auch bei Fehler zurück. Dadurch wird nur ein Lesepfad überprüft.
+- Verwenden Sie für Redis eine begrenzte `PING`. Schließen Sie es nur in Bereitschaft ein, wenn der Dienst ohne ihn nicht bedienen kann.
+- Verwenden Sie synchrone Funktionen zum Blockieren von Clients. FastAPI und `await runner.run_async()` Verschieben Sie synchrone Überprüfungen in Worker-Threads. Das Aufrufen eines blockierenden Clients innerhalb einer Async-Funktion blockiert weiterhin die Ereignisschleife.
+
+Bei 30 Repliken und einem Fünf-Sekunden-Intervall sieht eine Bereitschaftsabhängigkeit etwa sechs Prüfungen pro Sekunde vor Wiederholungsversuchen oder externer Überwachung. Budget für diesen Datenverkehr auch dann, wenn der Dienst keine Benutzer hat.
+
+## Frische kontrollieren
+
+Kubernetes-Sonden laufen immer frisch. Ein Dashboard zwischenspeichert den Erfolg für 27 Sekunden und standardmäßig 9 Sekunden lang. Ein Operator sieht daher ein anderes Ergebnis aus dem Load Balancer. Zeigen Sie bei der Untersuchung den Zeitstempel der Prüfung an. Verwenden Sie `cache=False` für Live-Ergebnisse oder stimmen Sie beide TTLs auf die Bedürfnisse des Bedieners ab. Verwenden Sie einen eindeutigen Funktionsnamen pro Prüfung und trennen Sie für jede Umgebung, jede Service- und Zugriffsrichtlinie einen gemeinsamen Cache-Präfix.
+
+## Halten Sie die Diagnose privat
+
+Belichten Sie den Status nur intern. Beschränken Sie den vollständigen Endpunkt an der Netzwerkgrenze. Stellen Sie `details_password` von einem geheimen Manager für die Ausgaberedaktion ein und verwenden Sie TLS. Prüfnamen, Timing und Metadaten bleiben sichtbar. Geben Sie niemals einen DSN, einen Zugriffstoken, eine Kundenkennung oder eine RAW-Ausnahmenachricht zurück. Vermeiden Sie sensible Fehler. Halten Sie privilegierte neue Snapshots aus Caches und Spuren heraus.
+
+## Überprüfen Sie den Vertrag
+
+1. Fange gesund an. Erwarten Sie 200 von jeder konfigurierten Sonde und überprüfen Sie JSON und HTML.
+2. Simulieren Sie ein Timeout in der erforderlichen Abhängigkeit. Überprüfen Sie, ob die Bereitschaft 503 mit nur `failed` zurückgibt, die Lebendigkeit bleibt bei 200 und die Antwort entspricht dem Budget.
+3. die Abhängigkeit wiederherstellen. Überprüfen Sie die Bereitschaft bei der nächsten Anforderung ohne Neustart. Testen Sie das Armaturenbrett separat.
+4. Entfernen Sie Anmeldeinformationen und überprüfen Sie sowohl HTML als auch JSON auf private Ausgabe. Wiederholen Sie nach einer autorisierten Anfrage, um Cache-Lecks zu erkennen.
+5. Überprüfen Sie eine reale Ausführung inkrementiert die Telemetrie. Halten Sie die Etiketten stabil und überprüfen Sie die Cache-Treffer separat. Siehe [Metriken und Spuren](/de/operations#metrics-and-traces).
+
+Die [Ausführbare Beispiele](/de/examples) demonstrieren die Ausfall- und Wiederherstellungssequenz, ohne dass eine Live-Infrastruktur erforderlich ist.

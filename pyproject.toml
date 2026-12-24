@@ -27,6 +27,8 @@ redis = ["redis>=5"]
 all = ["python-healthcheck[flask,fastapi,django,prometheus,opentelemetry,redis]"]
 
 [project.urls]
+Homepage = "https://wangsha-python-healthcheck.docs7.io/"
+Documentation = "https://wangsha-python-healthcheck.docs7.io/"
 Repository = "https://github.com/wangsha/python-healthcheck"
 Issues = "https://github.com/wangsha/python-healthcheck/issues"
 

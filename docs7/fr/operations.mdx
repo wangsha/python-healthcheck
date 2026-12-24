@@ -1,0 +1,84 @@
+---
+title: "opérations"
+description: "Configurez les sondes Kubernetes, la mise en cache Redis partagée, les métriques et les traces."
+---
+
+traduction automatique · Chrome · [English](/operations)
+
+Installez uniquement ce dont vous avez besoin. Par exemple, `python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` inclut le tableau de bord Fastapi, le backend Redis et le client Prometheus. Tous les exemples ci-dessous utilisent une fonction de vérification existante nommée `db_check`.
+
+<a id="shared-redis-cache"></a>
+
+## Cache Redis partagé
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+Utilisez une instance REDIS privée et un préfixe distinct pour chaque service, environnement, jeu de contrôle et stratégie d'accès. Utilisez TLS pour les connexions à distance. Chaque résultat est JSON et expire avec son propre TTL. Si Redis n'est pas disponible, les vérifications s'exécutent localement et les écritures de cache en échec ne modifient pas leur résultat. Le coureur asynchrone déplace l'accès du client aux threads de travail. Transmettez un client synchrone même lors de l'utilisation de FastApi.
+
+Les contrôles protégés n'écrivent que la sortie expurgée. Les demandes déverrouillées et les nouvelles courses contournent Redis. Ne transmettez jamais un snapshot de diagnostic privilégié à un cache public.
+
+<a id="metrics-and-traces"></a>
+
+## Métriques et traces
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+Enregistrez un observateur Prometheus par registre. Exposez le registre via le point de terminaison de mesures internes de votre application. `healthcheck_up` Enregistre le dernier résultat, `healthcheck_duration_seconds` est un histogramme et `healthcheck_failures_total` compte les échecs. L'étiquette `check` est le nom de la fonction. Gardez-le stable et exempt de données personnelles.
+
+OpenTelemetry utilise les fournisseurs de compteurs et de traceurs configurés de votre application. Sans fournisseurs de SDK, l'API n'exporte pas de données. Passer `meter_provider` et `tracer_provider` explicitement si nécessaire. Chaque exécution produit une durée `healthcheck.run`, une mesure `healthcheck.duration` en secondes et un compte `healthcheck.executions`. Seuls les noms de vérification et de transmission sont joints par la bibliothèque. Les lectures en cache n'incrémentent pas les mesures d'exécution.
+
+<a id="kubernetes-probes"></a>
+
+## Sondes Kubernetes
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+Pour Django, ajoutez plutôt `probes.django_urls()` à `urlpatterns`. Seuls les groupes configurés ont des itinéraires. Une liste vide est transmise lorsque le processus peut servir la demande. Gardez les dépendances externes hors de l'autonomie afin qu'une panne de base de données ne redémarre pas tous les travailleurs. Définissez les délais d'attente dans les contrôles.
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+Les sondes contournent les caches et renvoient du texte brut avec HTTP 200 ou 503. Ils ne renvoient jamais la sortie de diagnostic. Gardez-les sur les itinéraires internes. Aucun client Kubernetes, informations d'identification de cluster ou dépendance d'exécution supplémentaire n'est requise.

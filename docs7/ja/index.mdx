@@ -1,0 +1,41 @@
+---
+title: "はじめに"
+description: "Python サービスまたはワーカーで最初の依存関係チェックを実行します。"
+---
+
+自動翻訳 · Chrome · [English](/)
+
+ワーカー、デプロイ プローブ、またはフラスコ、FastAPI、または Django エンドポイントの背後で同じ依存関係チェックを実行します。 チェックごとに、ブール値と JSON シリアル化可能な結果が返されます。 依存関係ごとに一意の関数名を使用してください。
+
+- [ライブ ダッシュボードを開きます](/ja/demo#explore-the-dashboard)
+- [プローブ シミュレータを試してください](/ja/demo)
+- [フレームワークを選択してください](/ja/examples)
+
+`uvx python-healthcheck demo` を実行して、シミュレートされた依存関係を持つローカル ダッシュボードを開きます。 各プローブに属するものを決定するには、[生産のベスト プラクティス](/ja/best-practices) を参照するか、[エージェント スキルをインストールします](/ja/agents) を参照して既存のサービスにチェックを追加します。
+
+## 最初にチェックします
+
+`python -m pip install python-healthcheck` でインストールします。 `python -m pip install "python-healthcheck[flask]"` などの Web エクストラを選択して、ダッシュボードを配信します。
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+`await runner.run_async()` を使用して、同期と非同期の混合チェックを行います。 Flask または FastAPI で同じチェックを行うには、`HealthCheck(app, "/healthcheck", checkers=[disk_space])` を使用します。 Django の場合、`HealthCheck(checkers=[disk_space]).as_django_view()` を `path()` に渡します。
+
+![シミュレートされたタイムアウトのダッシュボード](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## 診断を保護します
+
+デフォルトのエンドポイントは出力を公開します。 `details_password` を空白のシークレットに設定して、HTML と JSON で出力を編集します。 名前、タイミング、およびメタデータは公開されたままです。 TLS を使用し、メタデータからシークレットを保持しないでください。 承認されたリクエストは、新しいチェックを実行し、共有キャッシュをバイパスします。 信頼できるスケジュールされたジョブは `run_fresh(include_details=True)` を使用でき、その結果を非公開にする必要があります。

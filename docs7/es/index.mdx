@@ -1,0 +1,41 @@
+---
+title: "Primeros pasos"
+description: "Ejecute su primera verificación de dependencia en un servicio o trabajador de Python."
+---
+
+traducción automática · Chrome · [English](/)
+
+Ejecute las mismas comprobaciones de dependencia en un trabajador, en una sonda de despliegue o detrás de un extremo de matraz, FASTAPI o Django. Cada verificación devuelve un resultado booleano y un JSON-Serializable. Utilice un nombre de función único para cada dependencia.
+
+- [Abra el panel de control en vivo](/es/demo#explore-the-dashboard)
+- [Pruebe el simulador de sonda](/es/demo)
+- [Elija su marco](/es/examples)
+
+Ejecute `uvx python-healthcheck demo` para abrir un panel local con dependencias simuladas. Consulte [Mejores prácticas de producción](/es/best-practices) para decidir qué pertenece a cada sonda o [Instalar la habilidad del agente](/es/agents) para agregar cheques a un servicio existente.
+
+## primer cheque
+
+Instalar con `python -m pip install python-healthcheck`. Seleccione un extra web como `python -m pip install "python-healthcheck[flask]"` para servir al panel.
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+Use `await runner.run_async()` para comprobaciones mixtas síncronas y asincrónicas. Para servir el mismo cheque con matraz o fastapi, use `HealthCheck(app, "/healthcheck", checkers=[disk_space])`. Para Django, pase `HealthCheck(checkers=[disk_space]).as_django_view()` a `path()`.
+
+![Panel de control con un tiempo de espera simulado](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## Proteger los diagnósticos
+
+El punto final predeterminado expone la salida. Establezca `details_password` en un secreto no vacío para redactar la salida en HTML y JSON. Los nombres, los tiempos y los metadatos siguen siendo públicos. Use TLS y mantenga secretos fuera de los metadatos. Una solicitud autorizada ejecuta nuevos cheques y pasa por alto el almacenamiento en caché compartido. Los trabajos programados de confianza pueden usar `run_fresh(include_details=True)` y deben mantener ese resultado en privado.

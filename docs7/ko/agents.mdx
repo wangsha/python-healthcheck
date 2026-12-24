@@ -1,0 +1,30 @@
+---
+title: "코딩 에이전트"
+description: "코딩 에이전트 기술을 설치하고 생성된 통합을 검토합니다."
+---
+
+자동 번역 · Chrome · [English](/agents)
+
+서비스 상태 확인을 추가하거나 검토할 때 **python-healthcheck** 스킬을 사용합니다. 여기에는 드라이버 시간 초과, 응답 계약 및 Kubernetes 동작에 대한 5가지 실행 가능한 파이썬 예제와 지침이 포함되어 있습니다.
+
+## 대상 프로젝트에 설치합니다
+
+[스킬 소스](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck)을 검토하고 Node.js 및 npm이 설치된 서비스 저장소에서 다음을 실행합니다.
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+메시지가 표시되면 에이전트와 프로젝트 범위를 선택합니다. 기술은 지침을 제공합니다. 프로젝트의 패키지 관리자와 별도로 Python 패키지를 추가하십시오. [프레임워크 설치](/ko/examples) 참조.
+
+## 예제 작업
+
+> 이 FastApi 주문 서비스에서 python-healthcheck 스킬을 사용하십시오. 주문을 수락하려면 PostgreSQL이 필요합니다. Redis는 읽기 속도만 높입니다. 기존 URL을 보존하고, 내부 활성 및 준비 상태를 노출하고, 라이브 데이터베이스 없이 데이터베이스 실패 및 복구를 테스트합니다. 예상 프로브 코드를 보고합니다.
+
+[생산 체크리스트](/ko/best-practices)에 대한 결과를 검토합니다. 이 예에서 Redis 가동 중단은 서비스를 준비된 상태로 유지해야 합니다. PostgreSQL이 중단되면 프로세스가 실행되는 동안 준비 상태가 실패해야 합니다.
+
+## 참고 자료
+
+- [기계가 읽을 수 있는 문서 인덱스](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [공용 API 및 기본값](/ko/api)
+- [기고자 지침](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) 라이브러리 자체에 대한 변경 사항

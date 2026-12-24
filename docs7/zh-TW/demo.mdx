@@ -1,0 +1,32 @@
+---
+title: "互動式演示"
+description: "在不安裝 Python 的情況下模擬中斷並探索服務儀表板。"
+---
+
+自動翻譯 · Chrome · [English](/demo)
+
+訂單服務需要其資料庫才能接受流量。 它的可選快取可能會在不中斷訂單的情況下失敗。 更改依賴項以查看正在執行的實例將傳回的回應。 此模擬完全在您的瀏覽器中運行。
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[打開探針模擬器](https://wangsha.github.io/python-healthcheck/demo/)
+
+診斷端點在停用快取的情況下檢查兩個相依性。 準備僅檢查資料庫。 每當進程可以為 HTTP 提供服務時，Liveness 端點就會回應。 Kubernetes 在更改流量或重新啟動容器之前應用了自己的故障閾值。
+
+<a id="explore-the-dashboard"></a>
+
+## 探索儀表板
+
+[開啟即時儀表板](https://wangsha.github.io/python-healthcheck/dashboard/). 在模擬中斷和恢復快照、過濾檢查和擴展原始 JSON 之間切換。 該網站在建置時產生兩個快照。
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## 運行本地儀表板
+
+```sh
+uvx python-healthcheck demo
+```
+
+開啟 [本地儀表板](http://127.0.0.1:8080/healthcheck) 並使用終端機上列印的密碼。 這個單獨的演示模擬付款超時並有意返回 HTTP 500。 與[健康的反應](http://127.0.0.1:8080/healthy)比較。

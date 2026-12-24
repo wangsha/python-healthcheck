@@ -1,0 +1,32 @@
+---
+title: "交互式演示"
+description: "模拟中断并在不安装 Python 的情况下探索服务仪表板。"
+---
+
+自动翻译 · Chrome · [English](/demo)
+
+订单服务需要其数据库来接受流量。 它的可选缓存可能会在不中断订单的情况下失败。 更改依赖项以查看正在运行的实例将返回的响应。 此模拟完全在您的浏览器中运行。
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[打开探头模拟器](https://wangsha.github.io/python-healthcheck/demo/)
+
+诊断终结点将禁用缓存时检查两个依赖项。 就绪性只检查数据库。 每当进程可以提供 HTTP 时，Liveness 端点都会响应。 Kubernetes 在更改流量或重新启动容器之前应用自己的故障阈值。
+
+<a id="explore-the-dashboard"></a>
+
+## 探索仪表板
+
+[打开实时仪表板](https://wangsha.github.io/python-healthcheck/dashboard/). 在模拟中断和恢复快照之间切换，过滤检查并展开原始 JSON。 该站点在构建时生成两个快照。
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## 运行本地仪表板
+
+```sh
+uvx python-healthcheck demo
+```
+
+打开 [本地仪表板](http://127.0.0.1:8080/healthcheck) 并使用终端中打印的密码。 这个单独的演示模拟支付超时并故意返回 HTTP 500。 与[健康的反应](http://127.0.0.1:8080/healthy)进行比较。

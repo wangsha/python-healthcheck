@@ -1,0 +1,41 @@
+---
+title: "Loslegen"
+description: "Führen Sie Ihre erste Abhängigkeitsprüfung in einem Python-Dienst oder -Worker aus."
+---
+
+Automatische Übersetzung · Chrome · [English](/)
+
+Führen Sie dieselben Abhängigkeitsprüfungen in einem Worker, in einer Bereitstellungssonde oder hinter einem Flask, FastAPI oder Django-Endpunkt aus. Jeder Check gibt ein Boolesches und ein JSON-serialisierbares Ergebnis zurück. Verwenden Sie für jede Abhängigkeit einen eindeutigen Funktionsnamen.
+
+- [Öffnen Sie das Live-Dashboard](/de/demo#explore-the-dashboard)
+- [Probieren Sie den Sondensimulator aus](/de/demo)
+- [Wählen Sie Ihr Framework](/de/examples)
+
+Führen Sie `uvx python-healthcheck demo` aus, um ein lokales Dashboard mit simulierten Abhängigkeiten zu öffnen. Siehe [Best Practices der Produktion](/de/best-practices), um zu entscheiden, was zu jeder Sonde gehört, oder [install the agent skill](/de/agents), um einem vorhandenen Dienst Schecks hinzuzufügen.
+
+## Erste Überprüfung
+
+Installieren Sie mit `python -m pip install python-healthcheck`. Wählen Sie ein Web-Extra wie `python -m pip install "python-healthcheck[flask]"` aus, um das Dashboard zu bedienen.
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+Verwenden Sie `await runner.run_async()` für gemischte synchrone und asynchrone Prüfungen. Verwenden Sie `HealthCheck(app, "/healthcheck", checkers=[disk_space])`, um denselben Scheck mit Flask oder FastAPI zu servieren. Übergeben Sie für Django `HealthCheck(checkers=[disk_space]).as_django_view()` bis `path()`.
+
+![Dashboard mit simuliertem Timeout](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## Diagnose schützen
+
+Der Standard-Endpunkt stellt die Ausgabe bereit. Setzen Sie `details_password` auf ein nichtleeres Geheimnis, um die Ausgabe in HTML und JSON zu redigieren. Namen, Timings und Metadaten bleiben öffentlich. Verwenden Sie TLS und halten Sie Geheimnisse aus den Metadaten heraus. Eine autorisierte Anfrage führt neue Überprüfungen durch und umgeht gemeinsames Caching. Vertrauenswürdige geplante Jobs können `run_fresh(include_details=True)` verwenden und müssen dieses Ergebnis privat halten.

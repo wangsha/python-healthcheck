@@ -1,0 +1,76 @@
+---
+title: "API-Referenz"
+description: "Suchen Sie nach Runner-Methoden, Webadaptern, Standardeinstellungen und Antwortverträgen."
+---
+
+Automatische Übersetzung · Chrome · [English](/api)
+
+[Loslegen](/de) · [Web-Beispiele](/de/examples) · [Geschäftstätigkeit](/de/operations)
+
+## Standalone-Läufer
+
+Import `CheckRunner` aus `healthcheck`. Jede Prüfung ist eine Funktion ohne erforderliche Argumente, die `(passed, output)` zurückgibt. Verwenden Sie einen Booleschen und einen JSON-serialisierbaren Wert. Funktionsnamen identifizieren Überprüfungen in Berichten, Caches und Metriken.
+
+| Verfahren | Ergebnis |
+| --- | --- |
+| `add_check(func)` | Registrieren Sie eine Check-in-Ausführungsreihenfolge. |
+| `run()` | Geben Sie einen Snapshot von synchronen Überprüfungen zurück, wenn Sie den Cache verwenden, wenn aktiviert. |
+| `await run_async()` | Geben Sie denselben Snapshot für Async- oder Mixed-Checks zurück. Synchrone Überprüfungen werden in Worker-Threads ausgeführt. |
+| `run_check(checker)` | Führen Sie eine synchrone Prüfung aus und geben Sie ihr Rohergebnis zurück. |
+| `run_fresh(success_ttl=None, *, include_details=False)` | Führen Sie alle Überprüfungen aus, ohne den Cache zu lesen oder zu schreiben. Geben Sie die Rohergebnisse zurück, die mit dem Schecknamen verschlüsselt sind. |
+| `await run_fresh_async(success_ttl=None, *, include_details=False)` | Führen Sie neue Async- oder gemischte Prüfungen aus und geben Sie dasselbe Mapping zurück. |
+
+Schnappschüsse enthalten `status`, `timestamp`, `summary`, `failed_checks` und `results`. Fehler erscheinen zuerst. Die Zusammenfassung fügt die Dauer einzelner Überprüfungen hinzu, einschließlich zwischengespeicherter Ergebnisse. Siehe die [JSON-Beispiel](https://github.com/wangsha/python-healthcheck#json-api).
+
+### Konstruktoroptionen
+
+Diese Schlüsselwortargumente gelten auch für `HealthCheck`.
+
+| Streit | Default | Verhalten |
+| --- | --- | --- |
+| `checkers` | `None` | Erste Liste der Schecks. |
+| `cache` | `True` | Setzen Sie auf `False`, um In-Memory- und externe Caches zu umgehen. |
+| `success_ttl`, `failed_ttl` | `27`, `9` | Sekunden, um die Ergebnisse beizubehalten bzw. fehlgeschlagen zu halten. |
+| `cache_handler` | `None` | Aufrufbar Rückgabe einer Zuordnung mit `get` und Artikelzuordnung. |
+| `details_password` | `None` | Nicht leeres Passwort zum Schutz der Scheckausgabe. Metadaten bleiben öffentlich. |
+| `observers` | `()` | Beobachter implementieren `record(name, passed, seconds)`. |
+| `log_on_failure` | `True` | Protokollfehler während der normalen Ausführung. |
+| `exception_handler` | `basic_exception_handler` | Empfängt die Checker- und Exception-Klasse und gibt ein Ergebnispaar zurück. |
+
+`details_protected` Gibt an, ob ein Passwort konfiguriert ist. `details_authorized` ist wahr während einer freigeschalteten Anforderung oder bei einem vertrauenswürdigen neuen Lauf. Verwenden Sie `include_details=True` nur bei vertrauenswürdigen Jobs. Speichern Sie diese Ergebnisse niemals in einem öffentlichen Cache.
+
+### Helfer
+
+- `healthcheck.format_results(results.values())` Konvertiert eine neue Ergebniszuordnung in einen Snapshot.
+- `healthcheck.discover_version(source)` Durchsucht eine Datei oder ein Verzeichnis nach einer statischen Versionszeichenfolge und gibt `None` zurück, wenn keine Version gefunden wird.
+
+## Webadapter
+
+`healthcheck.HealthCheck` erweitert `CheckRunner`. Verwenden Sie `HealthCheck(app, path)` oder rufen Sie `init_app(app, path)` später für Flask und FastAPI an. Übergeben Sie in Django `health.as_django_view()` bis `path()`. FastAPI unterstützt Async-Prüfungen. Flask und Django verwenden synchrone Überprüfungen.
+
+| Option | Zweck |
+| --- | --- |
+| `success_status`, `failed_status` | HTTP-Codes zum Übergeben und Fehlschlagen von Snapshots. Standardwerte sind 200 und 500. |
+| `success_headers`, `failed_headers` | Antwortheader oder Rückrufe, die Header zurückgeben. |
+| `success_handler`, `failed_handler` | Überschreiben Sie die JSON-Antwort mit einem aufrufbaren Empfang der Ergebnisliste. |
+| `application` | Rückruf Rückgabe einer Zuordnung von Metadaten der öffentlichen Anwendung. |
+| `version_source` | Datei oder Verzeichnis für die Versionserkennung. |
+| `nonce` | Nonce-Rückruf pro Anfrage für Inline-Skripte und -Styles. |
+| `subdomain` | Beschränken Sie das Routing auf A [Spezifischer Hostname](https://github.com/wangsha/python-healthcheck#subdomains). |
+
+Siehe [Passwortschutz](https://github.com/wangsha/python-healthcheck#protect-check-output) für HTTP-Basisanmeldeinformationen und [Umgebungsdiagnose](https://github.com/wangsha/python-healthcheck#environment-diagnostics) für den separaten Flask `EnvironmentDump`-Helfer.
+
+## Bereitstellungssonden
+
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=())` Registriert nur die von Ihnen bereitgestellten Gruppen. Verwenden Sie `init_app(app, prefix="")` für Flask oder FastApi und `django_urls()` für Django. Siehe [Kubernetes-Sonden](/de/operations#kubernetes-probes).
+
+## Telemetrie
+
+- `healthcheck.telemetry.Prometheus(registry=None)` Registriert Status-, Dauer- und Ausfallmetriken bei einer Prometheus-Registrierung.
+- `healthcheck.telemetry.OpenTelemetry(*, meter_provider=None, tracer_provider=None)` Verwendet die bereitgestellten Anbieter oder die konfigurierten globalen Anbieter.
+
+Instanzen in `observers` übergeben. Siehe [Metriken und Spuren](/de/operations#metrics-and-traces).
+
+## Geteilter Cache
+
+`healthcheck.redis.RedisCache(client, *, prefix)` Akzeptiert einen synchronen Redis-Py-Client und ein erforderliches Schlüsselpräfix. Übergeben Sie die Instanz als `cache_handler`. Siehe [Geteilter Redis-Cache](/de/operations#shared-redis-cache).

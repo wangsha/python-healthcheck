@@ -1,0 +1,30 @@
+---
+title: "コーディング エージェント"
+description: "コーディング エージェント スキルをインストールし、生成された統合を確認します。"
+---
+
+自動翻訳 · Chrome · [English](/agents)
+
+サービスの健全性チェックを追加または確認するときは、**python-healthcheck** スキルを使用してください。 これには、5 つの実行可能な Python の例と、ドライバーのタイムアウト、レスポンス コントラクト、および Kubernetes の動作に関するガイダンスが含まれています。
+
+## ターゲット プロジェクトにインストールします
+
+[スキルソース](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck) を確認し、Node.js と npm がインストールされたサービス リポジトリから次のように実行します。
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+プロンプトが表示されたら、エージェントとプロジェクトのスコープを選択します。 スキルは指示を提供します。 Python パッケージは、プロジェクトのパッケージ マネージャーと別に追加します。 [フレームワークのインストール](/ja/examples) を参照してください。
+
+## タスクの例
+
+> この FastAPI オーダー サービスで python-healthcheck スキルを使用してください。 注文を受けるには、PostgreSQL が必要です。 Redis は読み取りの速度を上げるだけです。 既存の URL を保存し、内部の活気と準備状況を公開し、ライブ データベースなしでデータベースの障害と回復をテストします。 予想されるプローブ コードを報告します。
+
+[生産チェックリスト](/ja/best-practices) に対して結果を確認します。 この例では、Redis の停止により、サービスの準備が整います。 PostgreSQL が停止すると、プロセスが存続している間は準備が整いました。
+
+## 参考資料
+
+- [マシン読み取り可能なドキュメント インデックス](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [パブリック API とデフォルト](/ja/api)
+- [寄稿者の指示](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) ライブラリ自体の変更

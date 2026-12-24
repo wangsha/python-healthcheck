@@ -1,0 +1,84 @@
+---
+title: "操作"
+description: "配置 Kubernetes 探测、共享 Redis 缓存、指标和跟踪。"
+---
+
+自动翻译 · Chrome · [English](/operations)
+
+只安装你需要的东西。 例如，`python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` 包括 FastAPI 仪表板、Redis 后端和 Prometheus 客户端。 下面的所有示例都使用名为 `db_check` 的现有检查函数。
+
+<a id="shared-redis-cache"></a>
+
+## 共享 Redis 缓存
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+为每个服务、环境、检查集和访问策略使用私有 Redis 实例和不同的前缀。 使用 TLS 进行远程连接。 每个结果都是 JSON 并使用自己的 TTL 到期。 如果 Redis 不可用，则检查本地运行，失败的缓存写入不会改变其结果。 异步运行器将客户端访问工作线程。 即使在使用 FastAPI 时也传递同步客户端。
+
+受保护的检查仅写入编辑的输出。 解锁的请求和新的运行绕过redis。 切勿将特权诊断快照传递到公共缓存。
+
+<a id="metrics-and-traces"></a>
+
+## 指标和跟踪
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+每个登记处注册一名普罗米修斯观察员。 通过应用程序的内部指标端点公开注册表。 `healthcheck_up` 记录最后的结果，`healthcheck_duration_seconds` 是直方图，`healthcheck_failures_total` 计算失败。 `check` 标签是函数名称。 保持稳定，没有个人数据。
+
+OpenTelemetry 使用您的应用程序配置的仪表和跟踪器提供程序。 如果没有 SDK 提供程序，API 不会导出数据。 如果需要，明确传递 `meter_provider` 和 `tracer_provider`。 每次执行都会产生 `healthcheck.run` 跨度、以秒为单位的 `healthcheck.duration` 测量和 `healthcheck.executions` 计数。 库仅附加检查名称和传递标志。 缓存的读取不会增加执行指标。
+
+<a id="kubernetes-probes"></a>
+
+## Kubernetes 探测器
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+对于 Django，请将 `probes.django_urls()` 附加到 `urlpatterns`。 只有配置的组有路由。 当进程可以提供请求时，会通过一个空列表。 将外部依赖项置于不活跃状态，因此数据库中断不会重新启动每个工作人员。 在检查中设置超时。
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+探测绕过缓存并返回 HTTP 200 或 503 的纯文本。 它们从不返回诊断输出。 将它们保持在内部路线上。 不需要 Kubernetes 客户端、集群凭证或其他运行时依赖。

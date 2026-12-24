@@ -1,0 +1,76 @@
+---
+title: "एपीआई संदर्भ"
+description: "रनर मेथड्स, वेब एडेप्टर, डिफॉल्ट्स और रिस्पांस कॉन्ट्रैक्ट्स देखें।"
+---
+
+स्वत: अनुवाद · Chrome · [English](/api)
+
+[आरंभ करना](/hi) · [वेब उदाहरण](/hi/examples) · [संचालन](/hi/operations)
+
+## स्टैंडअलोन रनर
+
+`healthcheck` से आयात `CheckRunner`। प्रत्येक चेक एक ऐसा फ़ंक्शन है जिसमें कोई आवश्यक तर्क नहीं है जो `(passed, output)` लौटाता है। बूलियन और JSON-Serializable मान का उपयोग करें। फ़ंक्शन नाम रिपोर्ट, कैश और मेट्रिक्स में चेक की पहचान करते हैं।
+
+| विधि | परिणाम |
+| --- | --- |
+| `add_check(func)` | निष्पादन क्रम में एक चेक पंजीकृत करें। |
+| `run()` | सक्षम होने पर कैश का उपयोग करके सिंक्रोनस चेक का एक स्नैपशॉट लौटाएं। |
+| `await run_async()` | Async या मिश्रित चेक के लिए वही स्नैपशॉट लौटाएं। सिंक्रोनस चेक वर्कर थ्रेड्स में चलते हैं। |
+| `run_check(checker)` | एक सिंक्रोनस चेक निष्पादित करें और उसका रॉ परिणाम लौटाएं। |
+| `run_fresh(success_ttl=None, *, include_details=False)` | कैशे पढ़े या लिखे बिना सभी चेक चलाएं। चेक नाम के आधार पर कच्चे परिणाम लौटाएं। |
+| `await run_fresh_async(success_ttl=None, *, include_details=False)` | ताजा एसिंक या मिश्रित चेक चलाएं और वही मैपिंग वापस करें। |
+
+स्नैपशॉट में `status`, `timestamp`, `summary`, `failed_checks` और `results` होते हैं। विफलताएं पहले दिखाई देती हैं। सारांश कैश किए गए परिणामों सहित व्यक्तिगत जांच की अवधि जोड़ता है। [जेसन उदाहरण](https://github.com/wangsha/python-healthcheck#json-api) देखें।
+
+### कंस्ट्रक्टर विकल्प
+
+ये कीवर्ड तर्क `HealthCheck` पर भी लागू होते हैं।
+
+| तर्क | चूक | आचरण |
+| --- | --- | --- |
+| `checkers` | `None` | चेक की प्रारंभिक सूची। |
+| `cache` | `True` | इन-मेमोरी और बाहरी कैश को बायपास करने के लिए `False` पर सेट करें। |
+| `success_ttl`, `failed_ttl` | `27`, `9` | क्रमशः उत्तीर्ण और असफल परिणाम बनाए रखने के लिए सेकंड। |
+| `cache_handler` | `None` | कॉल करने योग्य `get` और आइटम असाइनमेंट के साथ मैपिंग लौटाना। |
+| `details_password` | `None` | चेक आउटपुट की सुरक्षा के लिए गैर-रिक्त पासवर्ड। मेटाडेटा सार्वजनिक रहता है। |
+| `observers` | `()` | लागू करने वाले पर्यवेक्षक `record(name, passed, seconds)`। |
+| `log_on_failure` | `True` | सामान्य निष्पादन के दौरान लॉग विफलता। |
+| `exception_handler` | `basic_exception_handler` | चेकर और अपवाद वर्ग प्राप्त करता है और एक परिणाम जोड़ी देता है। |
+
+`details_protected` इंगित करता है कि पासवर्ड कॉन्फ़िगर किया गया है या नहीं। `details_authorized` अनलॉक किए गए अनुरोध या एक विश्वसनीय नए रन के दौरान सच है। `include_details=True` केवल विश्वसनीय नौकरियों में उपयोग करें। उन परिणामों को कभी भी सार्वजनिक कैश में स्टोर न करें।
+
+### सहायक
+
+- `healthcheck.format_results(results.values())` एक नए परिणाम मैपिंग को स्नैपशॉट में परिवर्तित करता है।
+- `healthcheck.discover_version(source)` एक स्थिर संस्करण स्ट्रिंग के लिए एक फ़ाइल या निर्देशिका खोजता है और `None` यदि कोई संस्करण नहीं मिलता है।
+
+## वेब एडेप्टर
+
+`healthcheck.HealthCheck` फैला हुआ `CheckRunner`। `HealthCheck(app, path)` का उपयोग करें या `init_app(app, path)` बाद में फ्लास्क और फास्टेपी के लिए कॉल करें। Django में, `health.as_django_view()` से `path()` पास करें। FASTAPI Async चेक का समर्थन करता है। फ्लास्क और Django सिंक्रोनस चेक का उपयोग करते हैं।
+
+| इंतिख़ाब | प्रयोजन |
+| --- | --- |
+| `success_status`, `failed_status` | स्नैपशॉट पास करने और विफल करने के लिए HTTP कोड। डिफ़ॉल्ट 200 और 500 हैं। |
+| `success_headers`, `failed_headers` | रिस्पांस हेडर या कॉलबैक रिटर्निंग हेडर। |
+| `success_handler`, `failed_handler` | परिणाम सूची प्राप्त करने वाले कॉल करने योग्य के साथ JSON प्रतिक्रिया को ओवरराइड करें। |
+| `application` | सार्वजनिक अनुप्रयोग मेटाडेटा की मैपिंग लौटाने वाली कॉलबैक। |
+| `version_source` | संस्करण खोज के लिए फ़ाइल या निर्देशिका। |
+| `nonce` | इनलाइन स्क्रिप्ट और शैलियों के लिए प्रति-अनुरोध गैर कॉलबैक। |
+| `subdomain` | रूटिंग को [विशिष्ट होस्टनाम](https://github.com/wangsha/python-healthcheck#subdomains) तक सीमित रखें। |
+
+[पासवर्ड सुरक्षा](https://github.com/wangsha/python-healthcheck#protect-check-output) HTTP बेसिक क्रेडेंशियल्स के लिए और [पर्यावरण निदान](https://github.com/wangsha/python-healthcheck#environment-diagnostics) अलग फ्लास्क `EnvironmentDump` हेल्पर के लिए देखें।
+
+## परिनियोजन जांच
+
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=())` केवल आपके द्वारा आपूर्ति किए जाने वाले समूहों को पंजीकृत करता है। फ्लास्क या फास्टैपी के लिए `init_app(app, prefix="")` और डीजेंगो के लिए `django_urls()` का उपयोग करें। देखें [कुबेरनेट्स जांच](/hi/operations#kubernetes-probes)।
+
+## टेलीमेट्री
+
+- `healthcheck.telemetry.Prometheus(registry=None)` प्रोमेथियस रजिस्ट्री के साथ स्थिति, अवधि और विफलता मेट्रिक्स को पंजीकृत करता है।
+- `healthcheck.telemetry.OpenTelemetry(*, meter_provider=None, tracer_provider=None)` आपूर्ति किए गए प्रदाताओं या कॉन्फ़िगर किए गए वैश्विक प्रदाताओं का उपयोग करता है।
+
+`observers` में उदाहरण पास करें। देखें [मेट्रिक्स और निशान](/hi/operations#metrics-and-traces)।
+
+## साझा कैशे
+
+`healthcheck.redis.RedisCache(client, *, prefix)` एक सिंक्रोनस रेडिस-पीवाई क्लाइंट और एक आवश्यक कुंजी उपसर्ग स्वीकार करता है। उदाहरण को `cache_handler` के रूप में पास करें। देखें [साझा रेडिस कैश](/hi/operations#shared-redis-cache)।

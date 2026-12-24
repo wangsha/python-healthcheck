@@ -26,6 +26,8 @@ theme:
     - content.code.copy
     - navigation.footer
     - search.highlight
+hooks:
+  - scripts/docs_primary.py
 plugins:
   - search
 markdown_extensions:
@@ -41,6 +43,7 @@ nav:
   - Frameworks and examples: examples.md
   - Production best practices: best-practices.md
   - Kubernetes, caching and metrics: operations.md
+  - Languages: languages.md
   - Coding agents: agents.md
   - API reference: api.md
   - Maintainers: maintainers.md

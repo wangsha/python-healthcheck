@@ -1,0 +1,41 @@
+---
+title: "आरंभ करना"
+description: "पायथन सेवा या कार्यकर्ता में अपनी पहली निर्भरता जांच चलाएं।"
+---
+
+स्वत: अनुवाद · Chrome · [English](/)
+
+एक ही निर्भरता जांच एक कार्यकर्ता में, एक परिनियोजन जांच में, या एक फ्लास्क, FASTAPI या Django समापन बिंदु के पीछे चलाएं। प्रत्येक चेक एक बूलियन और एक JSON-Serializable परिणाम देता है। प्रत्येक निर्भरता के लिए एक अद्वितीय फ़ंक्शन नाम का उपयोग करें।
+
+- [लाइव डैशबोर्ड खोलें](/hi/demo#explore-the-dashboard)
+- [जांच सिम्युलेटर का प्रयास करें](/hi/demo)
+- [अपना ढांचा चुनें](/hi/examples)
+
+`uvx python-healthcheck demo` नकली निर्भरताओं के साथ एक स्थानीय डैशबोर्ड खोलने के लिए चलाएँ। देखें [उत्पादन की सर्वोत्तम प्रथाएं](/hi/best-practices) यह तय करने के लिए कि प्रत्येक जांच में क्या है या [एजेंट कौशल स्थापित करें](/hi/agents) किसी मौजूदा सेवा में चेक जोड़ने के लिए।
+
+## पहला चेक
+
+`python -m pip install python-healthcheck` के साथ स्थापित करें। डैशबोर्ड की सेवा के लिए `python -m pip install "python-healthcheck[flask]"` जैसे वेब अतिरिक्त का चयन करें।
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+मिश्रित सिंक्रोनस और एसिंक्रोनस चेक के लिए `await runner.run_async()` का उपयोग करें। फ्लास्क या फास्टएपीआई के साथ एक ही चेक परोसने के लिए, `HealthCheck(app, "/healthcheck", checkers=[disk_space])` का उपयोग करें। Django के लिए, `HealthCheck(checkers=[disk_space]).as_django_view()` से `path()` पास करें।
+
+![नकली टाइमआउट के साथ डैशबोर्ड](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## निदान की रक्षा करें
+
+डिफ़ॉल्ट समापन बिंदु आउटपुट को उजागर करता है। `details_password` HTML और JSON में आउटपुट को संशोधित करने के लिए एक गैर-रिक्त रहस्य के लिए सेट करें। नाम, समय और मेटाडेटा सार्वजनिक रहते हैं। टीएलएस का उपयोग करें और रहस्यों को मेटाडेटा से बाहर रखें। एक अधिकृत अनुरोध नए चेक चलाता है और साझा कैशिंग को बायपास करता है। विश्वसनीय अनुसूचित कार्य `run_fresh(include_details=True)` का उपयोग कर सकते हैं और उस परिणाम को निजी रखना चाहिए।

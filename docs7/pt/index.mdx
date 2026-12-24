@@ -1,0 +1,41 @@
+---
+title: "Começando"
+description: "Execute sua primeira verificação de dependência em um serviço ou trabalhador Python."
+---
+
+Tradução automática · Chrome · [English](/)
+
+Execute as mesmas verificações de dependência em um worker, em uma análise de implantação ou atrás de um frasco, fastapi ou endpoint do django. Cada cheque retorna um resultado booleano e um resultado json-serializável. Use um nome de função exclusivo para cada dependência.
+
+- [Abra o painel ao vivo](/pt/demo#explore-the-dashboard)
+- [Experimente o Simulador de Probe](/pt/demo)
+- [Escolha sua estrutura](/pt/examples)
+
+Execute `uvx python-healthcheck demo` para abrir um painel local com dependências simuladas. Consulte [Práticas recomendadas de produção](/pt/best-practices) para decidir o que pertence a cada uma das nondas ou [Instale a habilidade do agente](/pt/agents) para adicionar verificações a um serviço existente.
+
+## primeiro verifique
+
+Instale com `python -m pip install python-healthcheck`. Selecione um Web Extra, como `python -m pip install "python-healthcheck[flask]"` para servir ao painel.
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+Use `await runner.run_async()` para verificações síncronas e assíncronas mistas. Para atender a mesma verificação com o Flask ou o FASTapi, use `HealthCheck(app, "/healthcheck", checkers=[disk_space])`. Para Django, passe `HealthCheck(checkers=[disk_space]).as_django_view()` a `path()`.
+
+![Painel com um tempo limite simulado](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## Proteja o diagnóstico
+
+O terminal padrão expõe a saída. Defina `details_password` para um segredo não vazio para redigir a saída em HTML e JSON. Nomes, horários e metadados permanecem públicos. Use TLS e mantenha segredos fora dos metadados. Uma solicitação autorizada executa novas verificações e ignora o cache compartilhado. Os trabalhos programados confiáveis podem usar `run_fresh(include_details=True)` e devem manter esse resultado privado.

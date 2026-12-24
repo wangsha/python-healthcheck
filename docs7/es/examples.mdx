@@ -1,0 +1,101 @@
+---
+title: "Marcos y ejemplos ejecutables"
+description: "Ejecute ejemplos de matraz, fastapi, django, trabajador y prometheus."
+---
+
+traducción automática · Chrome · [English](/examples)
+
+Elija el extra que coincida con su aplicación. La ruta de diagnóstico predeterminada devuelve JSON. Solicitud `Accept: text/html` para el panel. Todos los ejemplos siguientes utilizan una base de datos simulada. reemplácelo con una operación acotada en su servicio.
+
+## Matraz
+
+```sh
+python -m pip install "python-healthcheck[flask]"
+```
+
+```python
+from flask import Flask
+from healthcheck import HealthCheck
+
+app = Flask(__name__)
+
+
+def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+```
+
+En una fábrica de aplicaciones, cree primero el objeto de verificación y llame a `health.init_app(app, "/healthcheck")` durante la configuración.
+
+## Fastapi
+
+```sh
+python -m pip install "python-healthcheck[fastapi]" uvicorn
+```
+
+```python
+from fastapi import FastAPI
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+app = FastAPI()
+
+
+async def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+KubernetesProbes(liveness=[], readiness=[database_check]).init_app(app)
+```
+
+Guardar como `service.py` y ejecutar `uvicorn service:app`. Utilice el controlador async de la aplicación dentro del cheque. Envuelva los controladores de bloqueo en las comprobaciones síncronas.
+
+## django
+
+```sh
+python -m pip install "python-healthcheck[django]"
+```
+
+Anexar a una URLconf existente. Mantenga la configuración y el middleware del proyecto.
+
+```python
+from django.urls import path
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+
+def database_check():
+    return True, "available"
+
+
+health = HealthCheck(checkers=[database_check])
+urlpatterns.append(path("healthcheck", health.as_django_view()))
+urlpatterns.extend(KubernetesProbes(liveness=[], readiness=[database_check]).django_urls())
+```
+
+## Ejecute los ejemplos completos
+
+Desde un [Pago del repositorio](https://github.com/wangsha/python-healthcheck) con UV instalado, ejecute estos comandos uno a la vez. Detenga un servidor en ejecución con Ctrl+C antes de iniciar otro en el mismo puerto.
+
+```sh
+cd skills/python-healthcheck/examples
+uv run --no-project --with python-healthcheck worker.py
+uv run --no-project --with python-healthcheck worker.py --offline
+uv run --no-project --with 'python-healthcheck[prometheus]' metrics.py
+uv run --no-project --with 'python-healthcheck[flask]' flask_service.py
+uv run --no-project --with 'python-healthcheck[fastapi]' --with uvicorn uvicorn fastapi_service:app
+uv run --no-project --with 'python-healthcheck[django]' django_service.py runserver 127.0.0.1:8000 --noreload
+```
+
+El trabajador sin conexión sale intencionalmente con el código 1. El ejemplo de métricas emite el texto de Prometheus. Cada ejemplo web sirve las siguientes solicitudes.
+
+```sh
+curl -i http://127.0.0.1:8000/livez
+curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8000/healthcheck
+```
+
+Cambie `online = True` a `False` en el ejemplo elegido y reinícielo. Espere HTTP 200, 503 y 500 respectivamente. El repositorio [Comprobaciones de ejemplo](https://github.com/wangsha/python-healthcheck/blob/main/scripts/check_examples.py) también ejerce la recuperación en el mismo proceso.

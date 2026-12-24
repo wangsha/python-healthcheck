@@ -1,0 +1,77 @@
+---
+title: "维护指南"
+description: "设置存储库、运行检查和发布版本。"
+---
+
+自动翻译 · Chrome · [English](/maintainers)
+
+## 存储库设置
+
+1. 使用 `main` 作为默认分支。 启用操作、依赖项版本更新和代码扫描。 CodeQL 工作流为 Python 和 Actions 提供了高级设置。 避免在它旁边运行 GitHub 的默认 CodeQL 设置。
+2. 启用 GitHub 操作以创建拉取请求。 发布 请阅读常规提交并准备版本和变更日志 PR。 如果分支规则需要 PR 检查，请使用 GitHub 应用程序令牌进行发布，或者在 GitHub 抑制来自 `GITHUB_TOKEN` 的事件时手动触发检查。
+3. 创建 `pypi` GitHub 环境并将部署限制为 `main`。 为 `python-healthcheck`、所有者 `wangsha`、存储库 `python-healthcheck`、工作流 `publish.yml` 和环境 `pypi` 配置 [PYPI 待定受信任的出版商](https://pypi.org/manage/account/publishing/)。 不需要 PyPI 令牌。
+4. 将 `id-token: write` 保留在 CodeCov OIDC 身份验证的 CI 覆盖作业中。 不需要 CodeCov 秘密。 OpenSSF 记分卡将 Sarif 上传到 GitHub 并发布此公共项目的公开分数。
+
+## 许可证扫描
+
+Fossa 扫描 `uv.lock` 中的运行时依赖项，包括所有可选的附加功能。 将排除的开发组与 `.fossa.yml` 保持同步 `pyproject.toml`。 更改组时将 `fossa analyze --output` 与 `uv export --locked --all-extras --no-default-groups --no-emit-project --no-hashes` 进行比较。
+
+将仅推送 [福萨代币](https://docs.fossa.com/docs/integrations/github-actions) 存储为存储库操作的秘密 `FOSSA_API_KEY`。 添加机密后，在 `main` 上运行 **FOSSA license scan**。 后续推送 `main` 分析锁定的依赖项并检查 FOSSA 策略。 如果没有秘密，工作流在分析推送和手动运行之前就会失败。
+
+## 发布
+
+使用 `docs:` 或 `docs(scope):` 进行仅文档更改。 发布 请使用提交类型，因此仅编辑 markdown 的 `fix:` 提交仍会触发补丁版本。 普通的 `docs:` 提交既不触发释放，也不出现在发行说明中。
+
+查看发布 PR，包括 `pyproject.toml` 和 `uv.lock` 中的版本。 合并后，发布请标记提交并创建 GitHub 版本。 相同的工作流测试并在隔离的 PyPi 作业请求短期 OIDC 凭证之前构建标记修订。 手动工作流程在 `main` 上发布当前版本。 仅将其用于未发布的版本。 在宣布发布之前，验证 GitHub 版本和 PyPI 工件。
+
+## 本地检查
+
+```sh
+uv sync --locked --extra all --group tooling
+uv run --no-sync python -m pytest --cov --cov-report=term-missing
+uv build
+```
+
+覆盖范围测量库中可执行的 Python 语句。 CI 阈值为 100%。 浏览器 JavaScript、外部服务和 GitHub 托管的工作流需要单独的验证。
+
+## 本地钩子
+
+使用 `uv sync --locked --extra all --group tooling` 安装挂钩，然后每次结帐运行 `uv run --no-sync pre-commit install` 一次。 运行 `uv run --no-sync pre-commit run --all-files` 进行全面检查。 钩子在孤立的环境中使用锁定的 Ruff 版本。 在重试提交之前查看任何自动更改并对其进行分级。
+
+## 声波云
+
+将存储库导入 SonarQube 云。 选择 CI 分析并禁用此项目的自动分析以避免重复报告。 在 GitHub 操作设置中，使用项目设置页面中的值添加存储库变量 `SONAR_ORGANIZATION` 和 `SONAR_PROJECT_KEY`。 在设置变量之前添加 `SONAR_TOKEN` 作为操作秘密。
+
+覆盖作业检查完整历史记录和导入 `coverage.xml`。 分析在主推送和相同存储库拉取请求上运行。 fork 和 dependabot 拉取请求跳过此步骤。 没有令牌属于存储库。
+
+## 贡献者认可
+
+从项目根目录更新贡献者列表。 用 GitHub 句柄替换 `USERNAME` 并选择相关的贡献类型。
+
+```sh
+npx --yes @all-contributors/cli@7.2.2 add USERNAME code,doc
+npx --yes @all-contributors/cli@7.2.2 generate
+```
+
+复习和分期`.all-contributorsrc`和`README.md`。 自动提交被禁用。 可选的所有贡献者 GitHub 应用程序安装在存储库上后，还可以打开识别 PR。
+
+## 文档和代理技能
+
+从安装了所有额外的存储库根目录，运行
+
+```sh
+uv run --no-sync python scripts/check_examples.py
+npx skills add . --list
+uvx --python 3.12 --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
+uv run --no-project --no-build --python 3.12 --with jinja2 python -m scripts.build_dashboard
+```
+
+使用 `python -m http.server --bind 127.0.0.1 --directory site` 预览生成的站点。 Pages 工作流程检查 `llms.txt` 的两个副本并建立在拉取请求的基础上。 只有推送到 main 或手动在 main 上运行才能发布。 使公众指南和技能示例与已发布的 Python API 保持一致。 存储库级别 `context7.json` 选择用于索引的文档。
+
+## 关于 DOCS7 的主要文档
+
+在`docs/`中编辑Markdown文件，然后运行`python scripts/generate_docs7.py`并提交更新的`docs7/*.mdx`文件，并使用源更改。 对于新页面，在生成器中添加描述和 `docs7/docs.json` 中的导航条目。 在推送前运行 `python scripts/generate_docs7.py --check` 验证镜像。
+
+[文档 7](https://wangsha-python-healthcheck.docs7.io/) 从 `main` 构建 `docs7/`。 GitHub Pages 继续为 MkDocs 站点、交互式仪表板、探测模拟器和屏幕截图提供服务。
+
+默认的 DOCS7 版本跟踪 `main`。 版本菜单中的每个版本都有自己的该标记中存在的指南的快照。 要添加版本，获取其 Git 标记，添加具有 `navigation.versions` 下的匹配页面路径的版本，然后运行 `python scripts/generate_docs7.py --archives`。 使用导航更新查看并提交生成的文件。 正常构建使用提交的快照，因此浅层结账无需获取标签即可工作。

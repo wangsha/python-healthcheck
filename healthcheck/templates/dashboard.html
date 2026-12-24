@@ -14,14 +14,14 @@
   --green:light-dark(#087347,#54d698);
   --red:light-dark(#b33928,#ff917c);
   --mint:#49d18e;
-  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --mono:ui-monospace,monospace;
 }
 :root:has(input[name="theme"][value="light"]:checked) {color-scheme:light}
 :root:has(input[name="theme"][value="dark"]:checked) {color-scheme:dark}
 * {box-sizing:border-box}
 body {
   margin:0;color:var(--ink);background:var(--bg);
-  font:400 15px/1.45 "Helvetica Neue",Arial,sans-serif;
+  font:400 15px/1.45 system-ui,sans-serif;
   font-variant-numeric:tabular-nums;
 }
 main,nav {width:min(1060px,90%);margin:auto}

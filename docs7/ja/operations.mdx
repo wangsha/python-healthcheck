@@ -1,0 +1,84 @@
+---
+title: "オペレーションズ"
+description: "Kubernetes プローブ、共有 Redis キャッシュ、メトリックおよびトレースを構成します。"
+---
+
+自動翻訳 · Chrome · [English](/operations)
+
+必要なものだけをインストールします。 たとえば、`python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` には、FastAPI ダッシュボード、Redis バックエンド、および Prometheus クライアントが含まれています。 以下のすべての例では、`db_check` という名前の既存のチェック関数を使用しています。
+
+<a id="shared-redis-cache"></a>
+
+## 共有 Redis キャッシュ
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+プライベート Redis インスタンスと、各サービス、環境、チェック セットおよびアクセス ポリシーに個別のプレフィックスを使用します。 リモート接続には TLS を使用します。 各結果は JSON であり、独自の TTL で期限切れになります。 Redis が利用できない場合、チェックはローカルで実行され、キャッシュの書き込みに失敗しても結果は変わりません。 非同期ランナーは、クライアント アクセスをワーカー スレッドに移動します。 FastAPI を使用している場合でも、同期クライアントを渡します。
+
+プロテクト チェックは、編集済み出力のみを書き込みます。 ロック解除されたリクエストと Fresh Runs は Redis をバイパスします。 特権診断スナップショットをパブリック キャッシュに渡さないでください。
+
+<a id="metrics-and-traces"></a>
+
+## メトリックとトレース
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+レジストリごとに Prometheus Observer を 1 つ登録します。 アプリケーションの内部メトリック エンドポイントを介してレジストリを公開します。 `healthcheck_up` 最後の結果を記録します。`healthcheck_duration_seconds` はヒストグラムで、`healthcheck_failures_total` は失敗をカウントします。 `check` ラベルは関数名です。 安定して個人データを持たないようにします。
+
+OpenTelemetry は、アプリケーションの構成されたメーターとトレーサー プロバイダーを使用します。 SDK プロバイダーがないと、API はデータをエクスポートしません。 必要に応じて `meter_provider` と `tracer_provider` を明示的に渡します。 実行ごとに、`healthcheck.run` スパン、`healthcheck.duration` 測定、秒単位の測定値、`healthcheck.executions` カウントが生成されます。 ライブラリには、名前を確認してパス フラグが添付されます。 キャッシュされた読み取りは、実行メトリックをインクリメントしません。
+
+<a id="kubernetes-probes"></a>
+
+## Kubernetes プローブ
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+Django の場合、代わりに `probes.django_urls()` を `urlpatterns` に追加します。 構成されているグループだけにルートがあります。 プロセスがリクエストを処理できる場合、空のリストが渡されます。 データベースの停止によってすべてのワーカーが再起動しないように、外部の依存関係を Liveness から守ります。 チェックでタイムアウトを設定します。
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+プローブはキャッシュをバイパスし、HTTP 200 または 503 でプレーン テキストを返します。 診断出力を返すことはありません。 それらを内部ルートに置いてください。 Kubernetes クライアント、クラスタ資格情報、または追加のランタイム依存関係は必要ありません。

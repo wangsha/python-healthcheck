@@ -1,0 +1,84 @@
+---
+title: "作業"
+description: "配置 Kubernetes 探針、共享 Redis 快取、指標和追蹤。"
+---
+
+自動翻譯 · Chrome · [English](/operations)
+
+只安裝你需要的東西。 例如，`python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` 包括 FastAPI 儀表板、Redis 後端和 Prometheus 用戶端。 以下所有範例都使用名為 `db_check` 的現有檢查函數。
+
+<a id="shared-redis-cache"></a>
+
+## 共享 redis 快取
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+為每個服務、環境、檢查集和存取策略使用私人 Redis 實例和不同的前綴。 使用 TLS 進行遠端連線。 每個結果都是 JSON 並以自己的 TTL 過期。 如果 redis 不可用，檢查本機運行，並且快取失敗的快取寫入不會更改其結果。 Async Runner 將客戶端存取權移至 Worker 執行緒。 即使在使用 FastAPI 時也能傳遞同步用戶端。
+
+受保護的檢查僅寫入編輯輸出。 解鎖的請求和新的運行繞過 Redis。 切勿將特權診斷快照傳遞給公共快取。
+
+<a id="metrics-and-traces"></a>
+
+## 指標和痕跡
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+每個登記處註冊一名普羅米修斯觀察員。 透過應用程式的內部指標端點公開註冊表。 `healthcheck_up` 記錄最後一個結果，`healthcheck_duration_seconds` 是直方圖，`healthcheck_failures_total` 計算失敗。 `check` 標籤是函數名稱。 保持穩定且沒有個人資料。
+
+OpenTelemetry 使用您的應用程式配置的儀表和追蹤器提供者。 如果沒有 SDK 提供者，API 不會匯出資料。 如果需要，明確傳遞 `meter_provider` 和 `tracer_provider`。 每次執行都會產生 `healthcheck.run` 跨度、以秒為單位的 `healthcheck.duration` 測量和 `healthcheck.executions` 計數。 庫僅附上檢查名稱和密碼標誌。 快取的讀取不會增加執行指標。
+
+<a id="kubernetes-probes"></a>
+
+## Kubernetes 探針
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+對於 django，改為將 `probes.django_urls()` 附加到 `urlpatterns`。 只有配置的群組有路由。 當進程可以服務請求時，一個空列表就會傳遞。 將外部相依性排除在線性之外，這樣資料庫中斷就不會重新啟動每個工作者。 在檢查中設定逾時。
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+探針繞過快取並返回使用 HTTP 200 或 503 的純文字。 他們從不返回診斷輸出。 讓他們在內部路線上。 不需要 Kubernetes 用戶端、叢集憑證或額外的執行時間依賴。

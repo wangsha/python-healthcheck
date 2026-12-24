@@ -1,0 +1,84 @@
+---
+title: "운영"
+description: "Kubernetes 프로브, 공유 Redis 캐싱, 메트릭 및 추적을 구성합니다."
+---
+
+자동 번역 · Chrome · [English](/operations)
+
+필요한 것만 설치하십시오. 예를 들어 `python -m pip install "python-healthcheck[fastapi,redis,prometheus]"`에는 FastAPI 대시보드, Redis 백엔드 및 Prometheus 클라이언트가 포함됩니다. 아래의 모든 예는 `db_check`이라는 기존의 확인 함수를 사용합니다.
+
+<a id="shared-redis-cache"></a>
+
+## 공유 Redis 캐시
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+각 서비스, 환경, 확인 설정 및 액세스 정책에 대해 개인 Redis 인스턴스와 고유 접두사를 사용합니다. 원격 연결에는 TLS를 사용하십시오. 각 결과는 JSON이며 자체 TTL로 만료됩니다. Redis를 사용할 수 없으면 로컬에서 실행되고 캐시 쓰기 실패한 검사는 결과를 변경하지 않습니다. Async Runner는 클라이언트 액세스를 작업자 스레드로 이동합니다. FastAPI를 사용하는 경우에도 동기식 클라이언트를 전달합니다.
+
+보호된 검사는 수정된 출력만 기록합니다. 잠금 해제된 요청과 새로운 실행이 Redis를 우회합니다. 권한 있는 진단 스냅샷을 공용 캐시에 전달하지 마십시오.
+
+<a id="metrics-and-traces"></a>
+
+## 메트릭 및 추적
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+레지스트리당 하나의 Prometheus Observer를 등록하십시오. 애플리케이션의 내부 메트릭 엔드포인트를 통해 레지스트리를 노출합니다. `healthcheck_up`은 마지막 결과를 기록하고 `healthcheck_duration_seconds`는 히스토그램이고 `healthcheck_failures_total`은 실패를 계산합니다. `check` 레이블은 함수 이름입니다. 안정적이고 개인 데이터가 없습니다.
+
+OpenTelemetry는 애플리케이션에서 구성된 미터 및 추적기 공급자를 사용합니다. SDK 공급자가 없으면 API는 데이터를 내보내지 않습니다. 필요한 경우 명시적으로 `meter_provider` 및 `tracer_provider`를 전달합니다. 실행할 때마다 `healthcheck.run` SPAN, `healthcheck.duration` 측정값(초) 및 `healthcheck.executions` 카운트가 생성됩니다. 라이브러리에는 이름과 패스 플래그만 첨부됩니다. 캐시된 읽기는 실행 메트릭을 증가시키지 않습니다.
+
+<a id="kubernetes-probes"></a>
+
+## 쿠버네티스 프로브
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+Django의 경우 대신 `probes.django_urls()`을 `urlpatterns`에 추가합니다. 구성된 그룹에만 경로가 있습니다. 프로세스가 요청을 처리할 수 있을 때 빈 목록이 전달됩니다. 데이터베이스 가동 중단이 모든 작업자를 다시 시작하지 않도록 외부 종속성을 활성 상태로 유지하십시오. 수표에서 시간 초과를 설정합니다.
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+프로브는 캐시를 우회하고 HTTP 200 또는 503으로 일반 텍스트를 반환합니다. 그들은 진단 출력을 반환하지 않습니다. 내부 경로에 보관하십시오. Kubernetes 클라이언트, 클러스터 자격 증명 또는 추가 런타임 종속성이 필요하지 않습니다.

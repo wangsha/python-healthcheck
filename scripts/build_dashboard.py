@@ -33,7 +33,11 @@ def render(healthy, *, embedded=False):
     )
     if embedded and healthy:
         target = "dashboard.html"
-    back = "" if embedded else '<a href="../">← Documentation</a>'
+    back = (
+        ""
+        if embedded
+        else '<a href="https://wangsha-python-healthcheck.docs7.io/">← Documentation</a>'
+    )
     controls = f"""
     <aside class="demo-controls">
       {back}
@@ -80,11 +84,20 @@ def probe_embed():
   --md-primary-fg-color: #08785f;
   --md-code-font-family: ui-monospace, monospace;
 }}
-body {{ margin:0; font: 1rem/1.5 system-ui,sans-serif; }}
-.probe-lab dl {{ grid-template-columns:repeat(3,minmax(0,1fr)); }}
+body {{ margin:0; padding:2px; font: 15px/1.45 system-ui,sans-serif; }}
+.probe-lab {{ box-sizing:border-box; min-height:calc(100dvh - 4px); padding:16px; }}
+.probe-lab fieldset {{ min-inline-size:0; }}
+.probe-lab legend {{ padding:0; }}
+.probe-lab label {{ margin-right:12px; }}
+.probe-lab input {{ margin:0; }}
+.probe-lab dl {{ grid-template-columns:repeat(3,minmax(0,1fr)); margin:14px 0; }}
+.probe-lab dl div {{ padding:10px 12px; }}
+.probe-lab p {{ margin:0; }}
 @media(max-width:440px) {{
-  .probe-lab dl {{ grid-template-columns:1fr; gap:.3rem; }}
-  .probe-lab dl div {{ display:flex; justify-content:space-between; align-items:center; padding:.4rem; }}
+  .probe-lab {{ padding:12px; }}
+  .probe-lab dl {{ grid-template-columns:1fr; gap:5px; margin:10px 0; }}
+  .probe-lab dl div {{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; padding:6px 10px; }}
+  .md-typeset .probe-lab dd {{ margin:0; }}
 }}
 </style>
 </head>

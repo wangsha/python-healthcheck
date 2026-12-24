@@ -1,0 +1,30 @@
+---
+title: "Codierungsmittel"
+description: "Installieren Sie die Coding Agent-Fähigkeit und überprüfen Sie eine generierte Integration."
+---
+
+Automatische Übersetzung · Chrome · [English](/agents)
+
+Verwenden Sie die Fähigkeit **python-healthcheck**, wenn Sie Service-Gesundheitsprüfungen hinzufügen oder überprüfen. Es enthält fünf lauffähige Python-Beispiele und Anleitungen zu Timeouts, Antwortverträgen und Kubernetes-Verhalten.
+
+## Installieren Sie im Zielprojekt
+
+Überprüfen Sie [Fertigkeitsquelle](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck) und führen Sie Folgendes aus dem Service-Repository mit installiertem Node.js und npm aus.
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+Wählen Sie Ihren Agenten und Projektumfang aus, wenn Sie dazu aufgefordert werden. Die Fertigkeit liefert Anweisungen. Fügen Sie das Python-Paket separat mit dem Paket-Manager des Projekts hinzu. Siehe [Framework-Installation](/de/examples).
+
+## Beispielaufgabe
+
+> Verwenden Sie die Fähigkeit python-healthcheck in diesem FastAPI-Bestellungsdienst. PostgreSQL ist erforderlich, um Bestellungen anzunehmen. Redis beschleunigt nur Lesevorgänge. Behalten Sie vorhandene URLs bei, legen Sie interne Lebendigkeit und Bereitschaft offen und testen Sie Datenbankfehler und -wiederherstellung ohne Live-Datenbank. Melden Sie die erwarteten Sondencodes.
+
+Überprüfen Sie das Ergebnis mit [Die Produktions-Checkliste](/de/best-practices). In diesem Beispiel sollte ein Redis-Ausfall den Service bereit lassen. Ein PostgreSQL-Ausfall sollte die Bereitschaft scheitern lassen, während der Prozess live bleibt.
+
+## Referenzmaterial
+
+- [Maschinenlesbarer Dokumentationsindex](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [Öffentliche API und Standardeinstellungen](/de/api)
+- [Mitwirkende Anweisungen](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) Für Änderungen an der Bibliothek selbst

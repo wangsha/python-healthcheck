@@ -1,0 +1,101 @@
+---
+title: "फ्रेमवर्क और निष्पादन योग्य उदाहरण"
+description: "फ्लास्क, फास्टेपी, डीजेंगो, वर्कर और प्रोमेथियस उदाहरण चलाएं।"
+---
+
+स्वत: अनुवाद · Chrome · [English](/examples)
+
+वह अतिरिक्त चुनें जो आपके आवेदन से मेल खाता हो। डिफ़ॉल्ट डायग्नोस्टिक मार्ग JSON देता है। अनुरोध `Accept: text/html` डैशबोर्ड के लिए। नीचे दिए गए सभी उदाहरण एक नकली डेटाबेस का उपयोग करते हैं। इसे अपनी सेवा में एक बाउंडेड ऑपरेशन से बदलें।
+
+## कुप्पी
+
+```sh
+python -m pip install "python-healthcheck[flask]"
+```
+
+```python
+from flask import Flask
+from healthcheck import HealthCheck
+
+app = Flask(__name__)
+
+
+def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+```
+
+एक एप्लिकेशन फ़ैक्टरी में पहले चेक ऑब्जेक्ट बनाएं और सेटअप के दौरान `health.init_app(app, "/healthcheck")` को कॉल करें।
+
+## फास्टेपा
+
+```sh
+python -m pip install "python-healthcheck[fastapi]" uvicorn
+```
+
+```python
+from fastapi import FastAPI
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+app = FastAPI()
+
+
+async def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+KubernetesProbes(liveness=[], readiness=[database_check]).init_app(app)
+```
+
+`service.py` के रूप में सहेजें और `uvicorn service:app` चलाएं। चेक के अंदर एप्लिकेशन के एसिंक ड्राइवर का उपयोग करें। ब्लॉकिंग ड्राइवरों को सिंक्रोनस चेक में लपेटें।
+
+## डीजेंगो
+
+```sh
+python -m pip install "python-healthcheck[django]"
+```
+
+मौजूदा URLConf में जोड़ें। प्रोजेक्ट की सेटिंग और मिडलवेयर रखें।
+
+```python
+from django.urls import path
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+
+def database_check():
+    return True, "available"
+
+
+health = HealthCheck(checkers=[database_check])
+urlpatterns.append(path("healthcheck", health.as_django_view()))
+urlpatterns.extend(KubernetesProbes(liveness=[], readiness=[database_check]).django_urls())
+```
+
+## पूर्ण उदाहरण चलाएँ
+
+[भंडार चेकआउट](https://github.com/wangsha/python-healthcheck) यूवी स्थापित के साथ, इन आदेशों को एक-एक करके चलाएं। उसी पोर्ट पर दूसरा शुरू करने से पहले Ctrl + C के साथ चल रहे सर्वर को रोकें।
+
+```sh
+cd skills/python-healthcheck/examples
+uv run --no-project --with python-healthcheck worker.py
+uv run --no-project --with python-healthcheck worker.py --offline
+uv run --no-project --with 'python-healthcheck[prometheus]' metrics.py
+uv run --no-project --with 'python-healthcheck[flask]' flask_service.py
+uv run --no-project --with 'python-healthcheck[fastapi]' --with uvicorn uvicorn fastapi_service:app
+uv run --no-project --with 'python-healthcheck[django]' django_service.py runserver 127.0.0.1:8000 --noreload
+```
+
+ऑफ़लाइन कार्यकर्ता जानबूझकर कोड 1 से बाहर निकलता है। मेट्रिक्स उदाहरण प्रोमेथियस टेक्स्ट का उत्सर्जन करता है। प्रत्येक वेब उदाहरण निम्नलिखित अनुरोध करता है।
+
+```sh
+curl -i http://127.0.0.1:8000/livez
+curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8000/healthcheck
+```
+
+चुने हुए उदाहरण में `online = True` से `False` बदलें और इसे पुनरारंभ करें। क्रमशः HTTP 200, 503 और 500 की अपेक्षा करें। भंडार [उदाहरण चेक](https://github.com/wangsha/python-healthcheck/blob/main/scripts/check_examples.py) भी इसी प्रक्रिया में पुनर्प्राप्ति का प्रयोग करते हैं।

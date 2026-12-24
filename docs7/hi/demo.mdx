@@ -1,0 +1,32 @@
+---
+title: "इंटरैक्टिव डेमो"
+description: "एक आउटेज का अनुकरण करें और पायथन को स्थापित किए बिना सर्विस डैशबोर्ड का अन्वेषण करें।"
+---
+
+स्वत: अनुवाद · Chrome · [English](/demo)
+
+ट्रैफ़िक स्वीकार करने के लिए एक ऑर्डर सेवा को अपने डेटाबेस की आवश्यकता होती है। इसका वैकल्पिक कैश ऑर्डर को बाधित किए बिना विफल हो सकता है। एक रनिंग इंस्टेंस वापस आने वाली प्रतिक्रियाओं को देखने के लिए एक निर्भरता बदलें। यह सिमुलेशन पूरी तरह से आपके ब्राउज़र में चलता है।
+
+<div style={{ containerType: "inline-size" }}>
+  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
+</div>
+
+[जांच सिम्युलेटर खोलें](https://wangsha.github.io/python-healthcheck/demo/)
+
+डायग्नोस्टिक एंडपॉइंट कैशिंग अक्षम के साथ दोनों निर्भरताओं की जांच करता है। तैयारी केवल डेटाबेस की जांच करती है। जब भी प्रक्रिया HTTP की सेवा कर सकती है तो जीवंतता समापन बिंदु प्रतिक्रिया करता है। ट्रैफ़िक बदलने या कंटेनर को पुनरारंभ करने से पहले कुबेरनेट्स अपनी विफलता थ्रेसहोल्ड लागू करता है।
+
+<a id="explore-the-dashboard"></a>
+
+## डैशबोर्ड का अन्वेषण करें
+
+[लाइव डैशबोर्ड खोलें](https://wangsha.github.io/python-healthcheck/dashboard/). सिम्युलेटेड आउटेज और रिकवरी स्नैपशॉट के बीच स्विच करें, चेक फ़िल्टर करें और रॉ JSON का विस्तार करें। साइट निर्माण समय पर दोनों स्नैपशॉट उत्पन्न करती है।
+
+<iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
+
+## स्थानीय डैशबोर्ड चलाएं
+
+```sh
+uvx python-healthcheck demo
+```
+
+[स्थानीय डैशबोर्ड](http://127.0.0.1:8080/healthcheck) खोलें और अपने टर्मिनल में छपे पासवर्ड का उपयोग करें। यह अलग डेमो भुगतान टाइमआउट का अनुकरण करता है और जानबूझकर HTTP 500 लौटाता है। [स्वस्थ प्रतिक्रिया](http://127.0.0.1:8080/healthy) से तुलना करें।

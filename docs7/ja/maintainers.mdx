@@ -1,0 +1,77 @@
+---
+title: "メンテナー ガイド"
+description: "リポジトリをセットアップし、チェックを実行してリリースを公開します。"
+---
+
+自動翻訳 · Chrome · [English](/maintainers)
+
+## リポジトリのセットアップ
+
+1. `main` をデフォルトのブランチとして使用します。 アクション、Dependabot バージョンの更新、およびコード スキャンを有効にします。 CodeQL ワークフローは、Python とアクションの高度なセットアップを提供します。 GitHub のデフォルトの CodeQL セットアップをそれと一緒に実行しないでください。
+2. GitHub アクションを有効にして、プル リクエストを作成します。 リリース 従来のコミットを読み、バージョンと変更ログの PR を準備します。 ブランチ ルールで PR チェックが必要な場合は、GitHub アプリ トークンをリリースに使用するか、GitHub が `GITHUB_TOKEN` からのイベントを抑制したときに手動でトリガー チェックを使用してください。
+3. `pypi` GitHub 環境を作成し、展開を `main` に制限します。 `python-healthcheck`、所有者 `wangsha`、リポジトリ `python-healthcheck`、ワークフロー `publish.yml`、および環境 `pypi` の [Pypi 保留中の信頼できる発行元](https://pypi.org/manage/account/publishing/) を構成します。 PyPI トークンは必要ありません。
+4. Codecov OIDC 認証の CI カバレッジ ジョブで `id-token: write` を維持します。 CodeCov シークレットは必要ありません。 OpenSSF ScoreCard は、Sarif を GitHub にアップロードし、この公開プロジェクトのパブリック スコアを公開します。
+
+## ライセンスのスキャン
+
+FOSSA は、`uv.lock` のランタイムの依存関係をスキャンします。これには、すべてのオプションの追加機能が含まれます。 除外された開発グループは、`pyproject.toml` と同期して `.fossa.yml` にしてください。 グループを変更する場合は、`fossa analyze --output` と `uv export --locked --all-extras --no-default-groups --no-emit-project --no-hashes` を比較してください。
+
+リポジトリ アクション シークレット `FOSSA_API_KEY` としてプッシュ専用 [FOSSA トークン](https://docs.fossa.com/docs/integrations/github-actions) を保存します。 シークレットを追加した後、`main` で **FOSSA license scan** を実行します。 `main` へのその後のプッシュでは、ロックされた依存関係を分析し、FOSSA ポリシーをチェックします。 シークレットがなければ、プッシュと手動実行の両方で分析する前にワークフローが失敗します。
+
+## リリース
+
+ドキュメントのみの変更には `docs:` または `docs(scope):` を使用してください。 リリースしてください commit タイプを使用するため、markdown のみを編集する `fix:` コミットでもパッチ リリースがトリガーされます。 通常の `docs:` コミットは、リリースのトリガーもリリース ノートにも表示されません。
+
+`pyproject.toml` および `uv.lock` のバージョンを含め、リリース PR を確認してください。 マージ後、リリースはコミットにタグを付けて GitHub リリースを作成します。 同じワークフローは、孤立した PyPI ジョブが短期間の OIDC 資格情報を要求する前に、タグ付きのリビジョンをテストしてビルドします。 手動ワークフローは、`main` に現在のバージョンを公開します。 未公開バージョンにのみ使用してください。 リリースを発表する前に、GitHub リリースと PyPI アーティファクトを確認してください。
+
+## ローカルチェック
+
+```sh
+uv sync --locked --extra all --group tooling
+uv run --no-sync python -m pytest --cov --cov-report=term-missing
+uv build
+```
+
+カバレッジは、ライブラリ全体の実行可能な Python ステートメントを測定します。 CI のしきい値は 100% です。 ブラウザーの JavaScript、外部サービス、および GitHub でホストされるワークフローには、個別の検証が必要です。
+
+## ローカルフック
+
+`uv sync --locked --extra all --group tooling` でフックをインストールし、チェックアウトごとに 1 回 `uv run --no-sync pre-commit install` を実行します。 `uv run --no-sync pre-commit run --all-files` を実行して完全なチェックを行います。 フックは、孤立した環境でロックされた Ruff バージョンを使用します。 自動変更を確認し、コミットを再試行する前にステージングします。
+
+## SonarQube クラウド
+
+リポジトリを SonarQube Cloud にインポートします。 レポートの重複を避けるために、[CI 分析] を選択し、このプロジェクトの自動分析を無効にします。 GitHub アクションの設定で、[プロジェクトの設定] ページの値を使用して、リポジトリ変数 `SONAR_ORGANIZATION` と `SONAR_PROJECT_KEY` を追加します。 変数を設定する前に、アクション シークレットとして `SONAR_TOKEN` を追加します。
+
+カバレッジ ジョブは完全な履歴をチェックアウトし、インポートします `coverage.xml`。 分析は、メイン プッシュと同じリポジトリのプル リクエストで実行されます。 Fork および DependAbot プル リクエストは、この手順をスキップします。 トークンはリポジトリに属していません。
+
+## 寄稿者の認識
+
+プロジェクト ルートからコントリビュータ リストを更新します。 `USERNAME` を GitHub ハンドルに置き換えて、関連する寄稿タイプを選択します。
+
+```sh
+npx --yes @all-contributors/cli@7.2.2 add USERNAME code,doc
+npx --yes @all-contributors/cli@7.2.2 generate
+```
+
+`.all-contributorsrc` と `README.md` の両方を確認してステージングします。 自動コミットは無効です。 オプションの All Contributors GitHub アプリは、リポジトリにインストールされた後、認識 PR を開くこともできます。
+
+## ドキュメンテーションとエージェントのスキル
+
+すべての追加機能をインストールしたリポジトリのルートから、実行します
+
+```sh
+uv run --no-sync python scripts/check_examples.py
+npx skills add . --list
+uvx --python 3.12 --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
+uv run --no-project --no-build --python 3.12 --with jinja2 python -m scripts.build_dashboard
+```
+
+`python -m http.server --bind 127.0.0.1 --directory site` で生成されたサイトをプレビューします。 Pages Workflow は `llms.txt` の 2 つのコピーをチェックし、プル リクエストに基づいて作成します。 メインへのプッシュまたはメインでの手動実行のみを公開できます。 パブリック ガイドとスキルの例を、公開された Python API と一致させてください。 リポジトリ レベル `context7.json` は、インデックス作成のドキュメントを選択します。
+
+## Docs7 に関する主要なドキュメント
+
+`docs/` で Markdown ファイルを編集し、`python scripts/generate_docs7.py` を実行し、ソースの変更で更新された `docs7/*.mdx` ファイルをコミットします。 新しいページの場合は、ジェネレーターに説明を追加し、`docs7/docs.json` にナビゲーション エントリを追加します。 `python scripts/generate_docs7.py --check` を実行して、プッシュする前にミラーを確認します。
+
+[Docs7](https://wangsha-python-healthcheck.docs7.io/) `main` から `docs7/` をビルドします。 GitHub Pages は引き続き MkDocs サイト、インタラクティブ ダッシュボード、プローブ シミュレーター、スクリーンショットを提供しています。
+
+デフォルトの Docs7 バージョンは `main` を追跡します。 バージョン メニューの各リリースには、そのタグに存在するガイドの独自のスナップショットがあります。 リリースを追加するには、その Git タグをフェッチし、`navigation.versions` の下に一致するページ パスを含むバージョンを追加してから、`python scripts/generate_docs7.py --archives` を実行します。 ナビゲーション アップデートを使用して、生成されたファイルを確認してコミットします。 通常のビルドではコミットされたスナップショットを使用するため、シャロー チェックアウトはタグを取得せずに機能します。

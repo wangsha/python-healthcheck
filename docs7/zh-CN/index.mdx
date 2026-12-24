@@ -1,0 +1,41 @@
+---
+title: "开始"
+description: "在 Python 服务或工作器中运行您的第一个依赖项检查。"
+---
+
+自动翻译 · Chrome · [English](/)
+
+在 Worker、Deployment Probe 或 Flask、FastAPI 或 Django 端点后面运行相同的依赖项检查。 每个检查都返回一个布尔值和一个 JSON 序列化结果。 对每个依赖项使用唯一的函数名称。
+
+- [打开实时仪表板](/zh-CN/demo#explore-the-dashboard)
+- [试试探头模拟器](/zh-CN/demo)
+- [选择你的框架](/zh-CN/examples)
+
+运行 `uvx python-healthcheck demo` 以打开具有模拟依赖项的本地仪表板。 请参阅 [生产最佳实践](/zh-CN/best-practices) 以确定每个探针中的内容或 [安装代理技能](/zh-CN/agents) 将检查添加到现有服务。
+
+## 第一次检查
+
+安装`python -m pip install python-healthcheck`。 选择 `python -m pip install "python-healthcheck[flask]"` 等 Web Extra 来为仪表板提供服务。
+
+```python
+from shutil import disk_usage
+
+from healthcheck import CheckRunner
+
+
+def disk_space():
+    free = disk_usage(".").free
+    return free > 100_000_000, {"free_bytes": free}
+
+
+runner = CheckRunner(checkers=[disk_space])
+print(runner.run())
+```
+
+使用 `await runner.run_async()` 进行混合同步和异步检查。 要使用 Flask 或 FastAPI 进行相同的检查，请使用 `HealthCheck(app, "/healthcheck", checkers=[disk_space])`。 对于 Django，将 `HealthCheck(checkers=[disk_space]).as_django_view()` 传递到 `path()`。
+
+![带有模拟超时的仪表板](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
+
+## 保护诊断
+
+默认端点公开输出。 将 `details_password` 设置为在 HTML 和 JSON 中编辑输出的非空密钥。 名称、时间和元数据仍然公开。 使用 TLS 并保密元数据。 授权请求运行新检查并绕过共享缓存。 受信任的计划作业可以使用 `run_fresh(include_details=True)` 并且必须将该结果保密。

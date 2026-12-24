@@ -1,0 +1,49 @@
+---
+title: "Verificações de integridade do Python prontas para produção"
+description: "Escolha respostas de falha, latência do orçamento e recuperação de teste."
+---
+
+Tradução automática · Chrome · [English](/best-practices)
+
+Comece com uma pergunta por cheque. O que deve acontecer se falhar? Para uma API de pedidos, uma falha no banco de dados pode impedir que todas as gravações, enquanto um serviço de recomendação lento remove apenas sugestões. Tratar os dois como fatais pode ter um check-out funcional offline.
+
+## Escolha a resposta de falha
+
+| terminal | Questão | Exemplo | Em falha repetida |
+| --- | --- | --- | --- |
+| `/livez` | Esse processo pode responder? | Sirva um grupo de vivacidade vazio | Kubernetes pode reiniciar o contêiner |
+| `/readyz` | Esta instância pode aceitar tráfego? | Alcance o banco de dados de pedidos necessários | O Kubernetes o remove de terminais prontos |
+| `/startupz` | A inicialização terminou? | Modelo local carregado | O kubelet pode reiniciar um contêiner parado |
+| `/healthcheck` | O que é degradado? | Cache Redis opcional ou gateway de pagamento | Inspecione o relatório e alerte o proprietário |
+
+Uma interrupção do banco de dados compartilhado afeta todas as réplicas. Reiniciá-los adiciona pressão de conexão durante a recuperação. Mantenha essa dependência fora da vivacidade. Se apenas algumas rotas o usarem, decida se tirar toda a instância do serviço ajuda.
+
+[Simule uma interrupção](/pt/demo) ou copie o [Configuração da sonda](/pt/operations#kubernetes-probes).
+
+## Latência e carga limitadas
+
+As verificações são executadas na ordem de registro, incluindo verificações assíncronas mistas. Com um tempo limite de prontidão de dois segundos, duas verificações de 400 ms e uma espera de 200 ms para um segundo, deixam um segundo para agendamento e outros custos indiretos. Uma única repetição pode consumir a maior parte dessa margem. Use prazos do cliente para aquisição, conexão, execução de extratos e leituras. Evite novas tentativas ilimitadas. Um tempo limite do probe sozinho não pode cancelar uma chamada de driver bloqueada.
+
+- Para PostgreSQL, peça uma conexão agrupada e execute uma pequena leitura, como `SELECT 1`. Retorne-o mesmo em caso de erro. Isso verifica apenas um caminho de leitura.
+- Para Redis, use um limite `PING`. Inclua-o em prontidão somente quando o serviço não puder servir sem ele.
+- Use funções síncronas para bloquear clientes. FastAPI e `await runner.run_async()` movem verificações síncronas para threads de trabalho. Chamar um cliente de bloqueio dentro de uma função assíncrona ainda bloqueia o loop de eventos.
+
+Com 30 réplicas e um intervalo de cinco segundos, uma dependência de prontidão vê cerca de seis verificações por segundo antes de novas tentativas ou monitoramento externo. Orçamento para esse tráfego, mesmo quando o serviço não possui usuários.
+
+## Controle o frescor
+
+As sondas Kubernetes sempre funcionam com novidades. Um painel armazena o sucesso por 27 segundos e falha por 9 segundos por padrão. Um operador pode, portanto, ver um resultado diferente do balanceador de carga. Mostre o carimbo de data/hora do cheque ao investigar. Use `cache=False` para resultados ao vivo ou ajuste os dois TTLs de acordo com as necessidades do operador. Use um nome de função exclusivo por cheque e prefixes separados de cache compartilhado para cada ambiente, serviço e política de acesso.
+
+## Mantenha o diagnóstico privado
+
+Expor sondas somente de status internamente. Restrinja o terminal completo no limite da rede. Defina `details_password` de um gerenciador secreto para redação de saída e use TLS. Verifique os nomes, o tempo e os metadados permanecem visíveis. Nunca retorne um DSN, um token de acesso, um identificador de cliente ou uma mensagem de exceção bruta. Evite registrar falhas sensíveis. Mantenha novos instantâneos privilegiados de caches e rastros.
+
+## Verifique o contrato
+
+1. Comece saudável. Espere 200 de cada probe configurado e inspecione JSON e HTML.
+2. Simule um tempo limite na dependência necessária. Verifique se a prontidão retorna 503 com apenas `failed`, o Liveness permanece em 200 e a resposta atende ao orçamento.
+3. Restaure a dependência. Verifique se a prontidão é recuperada na próxima solicitação sem uma reinicialização. Teste a expiração do painel separadamente.
+4. Remova as credenciais e verifique o HTML e o JSON quanto à saída privada. Repita após uma solicitação autorizada para detectar vazamentos de cache.
+5. Verifique uma telemetria real de incrementos de execução. Mantenha os rótulos estáveis e verifique os hits do cache separadamente. veja [Métricas e rastreamentos](/pt/operations#metrics-and-traces).
+
+Os [Exemplos executáveis](/pt/examples) demonstram a interrupção e a sequência de recuperação sem exigir infraestrutura em tempo real.

@@ -1,0 +1,30 @@
+---
+title: "Agentes de codificação"
+description: "Instale a habilidade do agente de codificação e revise uma integração gerada."
+---
+
+Tradução automática · Chrome · [English](/agents)
+
+Use a habilidade **python-healthcheck** ao adicionar ou revisar as verificações de integridade do serviço. Ele inclui cinco exemplos e orientações do Python executáveis sobre tempos limite de driver, contratos de resposta e comportamento do Kubernetes.
+
+## Instalar no projeto de destino
+
+Revise o [Fonte de habilidade](https://github.com/wangsha/python-healthcheck/tree/main/skills/python-healthcheck) e execute o seguinte no repositório de serviço com Node.js e npm instalados.
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+Escolha o seu agente e o escopo do projeto quando solicitado. A habilidade fornece instruções. Adicione o pacote Python separadamente com o gerenciador de pacotes do projeto. veja [Instalação do framework](/pt/examples).
+
+## Tarefa de exemplo
+
+> Use a habilidade python-healthcheck neste serviço de Ordens Fastapi. O PostgreSQL é obrigado a aceitar pedidos. Redis apenas acelera as leituras. Preserve os URLs existentes, exponha a prontidão e a prontidão internas e teste a falha e a recuperação do banco de dados sem um banco de dados ativo. Relate os códigos de probe esperados.
+
+Revise o resultado em relação a [A lista de verificação de produção](/pt/best-practices). Neste exemplo, uma interrupção do Redis deve deixar o serviço pronto. Uma interrupção do PostgreSQL deve fazer com que a prontidão falhe enquanto o processo permanece ativo.
+
+## Material de referência
+
+- [Índice de documentação legível por máquina](https://wangsha-python-healthcheck.docs7.io/llms.txt)
+- [API pública e padrões](/pt/api)
+- [Instruções do Contribuinte](https://github.com/wangsha/python-healthcheck/blob/main/AGENTS.md) Para alterações na própria biblioteca

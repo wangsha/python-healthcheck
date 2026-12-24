@@ -10,15 +10,386 @@
   },
   "navbar": {
     "links": [
-      {"label": "Live dashboard", "href": "/demo#explore-the-dashboard"},
-      {"label": "GitHub", "href": "https://github.com/wangsha/python-healthcheck"}
+      {
+        "label": "Live dashboard",
+        "href": "/demo#explore-the-dashboard"
+      },
+      {
+        "type": "github",
+        "label": "GitHub",
+        "href": "https://github.com/wangsha/python-healthcheck"
+      }
     ]
   },
   "navigation": {
-    "groups": [
-      {"group": "Get started", "pages": ["index", "demo", "examples"]},
-      {"group": "Run in production", "pages": ["best-practices", "operations"]},
-      {"group": "Reference", "pages": ["api", "agents", "maintainers"]}
+    "versions": [
+      {
+        "version": "Latest",
+        "default": true,
+        "languages": [
+          {
+            "language": "en",
+            "default": true,
+            "groups": [
+              {
+                "group": "Get started",
+                "pages": [
+                  "index",
+                  "demo",
+                  "examples",
+                  "languages"
+                ]
+              },
+              {
+                "group": "Run in production",
+                "pages": [
+                  "best-practices",
+                  "operations"
+                ]
+              },
+              {
+                "group": "Reference",
+                "pages": [
+                  "api",
+                  "agents",
+                  "maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "zh-CN",
+            "groups": [
+              {
+                "group": "开始",
+                "pages": [
+                  "zh-CN/index",
+                  "zh-CN/demo",
+                  "zh-CN/examples",
+                  "zh-CN/languages"
+                ]
+              },
+              {
+                "group": "在生产中运行",
+                "pages": [
+                  "zh-CN/best-practices",
+                  "zh-CN/operations"
+                ]
+              },
+              {
+                "group": "参考",
+                "pages": [
+                  "zh-CN/api",
+                  "zh-CN/agents",
+                  "zh-CN/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "zh-TW",
+            "groups": [
+              {
+                "group": "開始吧",
+                "pages": [
+                  "zh-TW/index",
+                  "zh-TW/demo",
+                  "zh-TW/examples",
+                  "zh-TW/languages"
+                ]
+              },
+              {
+                "group": "在生產中運行",
+                "pages": [
+                  "zh-TW/best-practices",
+                  "zh-TW/operations"
+                ]
+              },
+              {
+                "group": "參考",
+                "pages": [
+                  "zh-TW/api",
+                  "zh-TW/agents",
+                  "zh-TW/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "ja",
+            "groups": [
+              {
+                "group": "始めましょう",
+                "pages": [
+                  "ja/index",
+                  "ja/demo",
+                  "ja/examples",
+                  "ja/languages"
+                ]
+              },
+              {
+                "group": "生産で実行されます",
+                "pages": [
+                  "ja/best-practices",
+                  "ja/operations"
+                ]
+              },
+              {
+                "group": "参照",
+                "pages": [
+                  "ja/api",
+                  "ja/agents",
+                  "ja/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "ko",
+            "groups": [
+              {
+                "group": "시작하다",
+                "pages": [
+                  "ko/index",
+                  "ko/demo",
+                  "ko/examples",
+                  "ko/languages"
+                ]
+              },
+              {
+                "group": "프로덕션에서 실행",
+                "pages": [
+                  "ko/best-practices",
+                  "ko/operations"
+                ]
+              },
+              {
+                "group": "참고",
+                "pages": [
+                  "ko/api",
+                  "ko/agents",
+                  "ko/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "es",
+            "groups": [
+              {
+                "group": "empezar",
+                "pages": [
+                  "es/index",
+                  "es/demo",
+                  "es/examples",
+                  "es/languages"
+                ]
+              },
+              {
+                "group": "Ejecutar en producción",
+                "pages": [
+                  "es/best-practices",
+                  "es/operations"
+                ]
+              },
+              {
+                "group": "Referencia",
+                "pages": [
+                  "es/api",
+                  "es/agents",
+                  "es/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "fr",
+            "groups": [
+              {
+                "group": "Démarrer",
+                "pages": [
+                  "fr/index",
+                  "fr/demo",
+                  "fr/examples",
+                  "fr/languages"
+                ]
+              },
+              {
+                "group": "Exécuter en production",
+                "pages": [
+                  "fr/best-practices",
+                  "fr/operations"
+                ]
+              },
+              {
+                "group": "Référence",
+                "pages": [
+                  "fr/api",
+                  "fr/agents",
+                  "fr/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "de",
+            "groups": [
+              {
+                "group": "Sich aufmachen",
+                "pages": [
+                  "de/index",
+                  "de/demo",
+                  "de/examples",
+                  "de/languages"
+                ]
+              },
+              {
+                "group": "in Produktion laufen",
+                "pages": [
+                  "de/best-practices",
+                  "de/operations"
+                ]
+              },
+              {
+                "group": "Referenz",
+                "pages": [
+                  "de/api",
+                  "de/agents",
+                  "de/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "hi",
+            "groups": [
+              {
+                "group": "आरंभ करना",
+                "pages": [
+                  "hi/index",
+                  "hi/demo",
+                  "hi/examples",
+                  "hi/languages"
+                ]
+              },
+              {
+                "group": "उत्पादन में चलना",
+                "pages": [
+                  "hi/best-practices",
+                  "hi/operations"
+                ]
+              },
+              {
+                "group": "हवाला",
+                "pages": [
+                  "hi/api",
+                  "hi/agents",
+                  "hi/maintainers"
+                ]
+              }
+            ]
+          },
+          {
+            "language": "pt",
+            "groups": [
+              {
+                "group": "Começar",
+                "pages": [
+                  "pt/index",
+                  "pt/demo",
+                  "pt/examples",
+                  "pt/languages"
+                ]
+              },
+              {
+                "group": "Executar em produção",
+                "pages": [
+                  "pt/best-practices",
+                  "pt/operations"
+                ]
+              },
+              {
+                "group": "Referência",
+                "pages": [
+                  "pt/api",
+                  "pt/agents",
+                  "pt/maintainers"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "version": "1.4.4",
+        "groups": [
+          {
+            "group": "Guides",
+            "pages": [
+              "v1.4.4/index",
+              "v1.4.4/operations",
+              "v1.4.4/api",
+              "v1.4.4/maintainers"
+            ]
+          }
+        ]
+      },
+      {
+        "version": "1.4.3",
+        "groups": [
+          {
+            "group": "Guides",
+            "pages": [
+              "v1.4.3/index",
+              "v1.4.3/operations",
+              "v1.4.3/api",
+              "v1.4.3/maintainers"
+            ]
+          }
+        ]
+      },
+      {
+        "version": "1.4.2",
+        "groups": [
+          {
+            "group": "Guides",
+            "pages": [
+              "v1.4.2/index",
+              "v1.4.2/operations",
+              "v1.4.2/api",
+              "v1.4.2/maintainers"
+            ]
+          }
+        ]
+      },
+      {
+        "version": "1.4.1",
+        "groups": [
+          {
+            "group": "Guides",
+            "pages": [
+              "v1.4.1/index",
+              "v1.4.1/operations",
+              "v1.4.1/api",
+              "v1.4.1/maintainers"
+            ]
+          }
+        ]
+      },
+      {
+        "version": "1.4.0",
+        "groups": [
+          {
+            "group": "Guides",
+            "pages": [
+              "v1.4.0/index",
+              "v1.4.0/operations",
+              "v1.4.0/api",
+              "v1.4.0/maintainers"
+            ]
+          }
+        ]
+      }
     ]
   }
 }

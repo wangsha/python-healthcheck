@@ -1,0 +1,84 @@
+---
+title: "Geschäftstätigkeit"
+description: "Konfigurieren Sie Kubernetes Probes, Shared Redis Caching, Metriken und Traces."
+---
+
+Automatische Übersetzung · Chrome · [English](/operations)
+
+Installieren Sie nur das, was Sie brauchen. `python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` enthält beispielsweise das FastAPI-Dashboard, das Redis-Backend und den Prometheus-Client. In allen folgenden Beispielen wird eine vorhandene Prüffunktion namens `db_check` verwendet.
+
+<a id="shared-redis-cache"></a>
+
+## Geteilter Redis-Cache
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+Verwenden Sie eine private Redis-Instanz und ein eindeutiges Präfix für jeden Dienst, jede Umgebung, Check-Set und Zugriffsrichtlinie. Verwenden Sie TLS für Remote-Verbindungen. Jedes Ergebnis ist JSON und läuft mit seiner eigenen TTL ab. Wenn Redis nicht verfügbar ist, werden Überprüfungen lokal ausgeführt und fehlgeschlagene Cache-Schreibvorgänge ändern ihr Ergebnis nicht. Der Async Runner verschiebt den Client-Zugriff auf Worker-Threads. Übergeben Sie einen synchronen Client auch bei Verwendung von FastAPI.
+
+Geschützte Prüfungen schreiben nur redigierte Ausgabe. Freigeschaltete Anfragen und neue Läufe umgehen Redis. Übergeben Sie niemals einen privilegierten Diagnose-Snapshot an einen öffentlichen Cache.
+
+<a id="metrics-and-traces"></a>
+
+## Metriken und Spuren
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+Registrieren Sie einen Prometheus Observer pro Registry. Geben Sie die Registrierung über den Endpunkt der internen Metrik Ihrer Anwendung an. `healthcheck_up` zeichnet das letzte Ergebnis auf, `healthcheck_duration_seconds` ist ein Histogramm und `healthcheck_failures_total` zählt Fehler. Die Bezeichnung `check` ist der Funktionsname. Halten Sie es stabil und frei von persönlichen Daten.
+
+OpenTelemetry verwendet die konfigurierten Meter- und Tracer-Provider Ihrer Anwendung. Ohne SDK-Anbieter exportiert die API keine Daten. Übergeben Sie bei Bedarf `meter_provider` und `tracer_provider` explizit. Jede Ausführung erzeugt eine `healthcheck.run` Spanne, eine `healthcheck.duration` Messung in Sekunden und eine `healthcheck.executions` Zählung. Nur Schecknamen und Pass-Flags werden von der Bibliothek angehängt. Zwischengespeicherte Lesevorgänge erhöhen die Ausführungsmetriken nicht.
+
+<a id="kubernetes-probes"></a>
+
+## Kubernetes-Sonden
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+Für Django hängen Sie stattdessen `probes.django_urls()` an `urlpatterns` an. Nur konfigurierte Gruppen haben Routen. Eine leere Liste wird überschritten, wenn der Prozess die Anfrage bedienen kann. Halten Sie externe Abhängigkeiten von der Lebendigkeit fern, sodass ein Datenbankausfall nicht jeden Worker neu startet. Legen Sie Timeouts in Schecks fest.
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+Sonden umgehen Caches und geben Klartext mit HTTP 200 oder 503 zurück. Sie geben niemals die Diagnoseausgabe zurück. Halten Sie sie auf internen Routen. Es ist kein Kubernetes-Client, Cluster-Anmeldeinformationen oder zusätzliche Laufzeitabhängigkeit erforderlich.

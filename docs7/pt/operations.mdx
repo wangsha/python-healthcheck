@@ -1,0 +1,84 @@
+---
+title: "Operações"
+description: "Configure as sondas do Kubernetes, o cache do Redis compartilhado, métricas e rastreamentos."
+---
+
+Tradução automática · Chrome · [English](/operations)
+
+Instale apenas o que você precisa. Por exemplo, `python -m pip install "python-healthcheck[fastapi,redis,prometheus]"` inclui o painel do FastApi, o back-end do Redis e o cliente Prometheus. Todos os exemplos abaixo usam uma função de verificação existente chamada `db_check`.
+
+<a id="shared-redis-cache"></a>
+
+## Cache do Redis compartilhado
+
+```python
+import os
+
+from redis import Redis
+
+from healthcheck import CheckRunner
+from healthcheck.redis import RedisCache
+
+client = Redis.from_url(os.environ["REDIS_URL"], socket_connect_timeout=0.5, socket_timeout=0.5)
+cache = RedisCache(client, prefix="orders:production:public:v1")
+runner = CheckRunner(checkers=[db_check], cache_handler=cache, success_ttl=30, failed_ttl=5)
+```
+
+Use uma instância privada do Redis e um prefixo distinto para cada serviço, ambiente, conjunto de verificação e política de acesso. Use TLS para conexões remotas. Cada resultado é JSON e expira com seu próprio TTL. Se o Redis não estiver disponível, as verificações executadas localmente e as gravações de cache com falha não alteram seu resultado. O Async Runner move o acesso do cliente a threads de trabalho. Passe um cliente síncrono mesmo ao usar o FastAPI.
+
+As verificações protegidas escrevem apenas a saída redigida. Solicitações desbloqueadas e novas corridas Bypass Redis. Nunca passe um instantâneo de diagnóstico privilegiado para um cache público.
+
+<a id="metrics-and-traces"></a>
+
+## Métricas e rastreamentos
+
+```python
+from prometheus_client import CollectorRegistry, generate_latest
+
+from healthcheck import CheckRunner
+from healthcheck.telemetry import OpenTelemetry, Prometheus
+
+registry = CollectorRegistry()
+observers = [Prometheus(registry), OpenTelemetry()]
+runner = CheckRunner(checkers=[db_check], observers=observers)
+runner.run()
+print(generate_latest(registry).decode())
+```
+
+Registre um Prometheus Observer por registro. Exponha o registro por meio do terminal de métricas internas de seu aplicativo. `healthcheck_up` registra o último resultado, `healthcheck_duration_seconds` é um histograma e `healthcheck_failures_total` conta falhas. O rótulo `check` é o nome da função. Mantenha-o estável e livre de dados pessoais.
+
+O OpenTelemetry usa os provedores de medição e rastreadores configurados do seu aplicativo. Sem provedores de SDK, a API não exporta dados. Passe `meter_provider` e `tracer_provider` explicitamente, se necessário. Cada execução produz uma extensão `healthcheck.run`, uma medição `healthcheck.duration` em segundos e uma contagem de `healthcheck.executions`. Apenas verifique os nomes e os sinalizadores de passagem são anexados pela biblioteca. As leituras em cache não incrementam as métricas de execução.
+
+<a id="kubernetes-probes"></a>
+
+## Sondas Kubernetes
+
+```python
+from healthcheck.probes import KubernetesProbes
+
+probes = KubernetesProbes(
+    liveness=[],
+    readiness=[db_check],
+    startup=[initialization_check],
+)
+probes.init_app(app)
+```
+
+Para Django, acrescente `probes.django_urls()` a `urlpatterns` em vez disso. Apenas grupos configurados têm rotas. Uma lista vazia passa quando o processo pode atender à solicitação. Mantenha as dependências externas fora do vigor para que uma interrupção do banco de dados não reinicie todos os trabalhadores. Definir tempos limite em verificações.
+
+```yaml
+# Container configuration
+livenessProbe:
+  httpGet: {path: /livez, port: 8000}
+  periodSeconds: 10
+readinessProbe:
+  httpGet: {path: /readyz, port: 8000}
+  periodSeconds: 5
+  timeoutSeconds: 2
+startupProbe:
+  httpGet: {path: /startupz, port: 8000}
+  periodSeconds: 2
+  failureThreshold: 30
+```
+
+As sondas contornam os caches e retornam o texto simples com HTTP 200 ou 503. Eles nunca devolvem a saída de diagnóstico. Mantenha-os em rotas internas. Nenhum cliente do Kubernetes, credenciais de cluster ou dependência adicional de tempo de execução são necessários.

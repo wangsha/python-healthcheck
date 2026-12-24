@@ -1,0 +1,101 @@
+---
+title: "フレームワークと実行可能な例"
+description: "Flask、FastApi、Django、Worker、Prometheus の例を実行します。"
+---
+
+自動翻訳 · Chrome · [English](/examples)
+
+アプリケーションに合った追加のものを選択してください。 デフォルトの診断ルートは JSON を返します。 ダッシュボードの `Accept: text/html` をリクエストします。 以下のすべての例では、シミュレートされたデータベースを使用しています。 サービスの有界操作に置き換えてください。
+
+## フラスコ
+
+```sh
+python -m pip install "python-healthcheck[flask]"
+```
+
+```python
+from flask import Flask
+from healthcheck import HealthCheck
+
+app = Flask(__name__)
+
+
+def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+```
+
+アプリケーション ファクトリで、最初にチェック オブジェクトを作成し、セットアップ中に `health.init_app(app, "/healthcheck")` を呼び出します。
+
+## ファスピ
+
+```sh
+python -m pip install "python-healthcheck[fastapi]" uvicorn
+```
+
+```python
+from fastapi import FastAPI
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+app = FastAPI()
+
+
+async def database_check():
+    return True, "available"
+
+
+HealthCheck(app, "/healthcheck", checkers=[database_check])
+KubernetesProbes(liveness=[], readiness=[database_check]).init_app(app)
+```
+
+`service.py` として保存し、`uvicorn service:app` を実行します。 チェック内でアプリケーションの非同期ドライバーを使用します。 同期チェックでブロック ドライバーをラップします。
+
+## ジャンゴ
+
+```sh
+python -m pip install "python-healthcheck[django]"
+```
+
+既存の URLconf に追加します。 プロジェクトの設定とミドルウェアを保持します。
+
+```python
+from django.urls import path
+from healthcheck import HealthCheck
+from healthcheck.probes import KubernetesProbes
+
+
+def database_check():
+    return True, "available"
+
+
+health = HealthCheck(checkers=[database_check])
+urlpatterns.append(path("healthcheck", health.as_django_view()))
+urlpatterns.extend(KubernetesProbes(liveness=[], readiness=[database_check]).django_urls())
+```
+
+## 完全な例を実行します
+
+[リポジトリのチェックアウト](https://github.com/wangsha/python-healthcheck) UV をインストールした状態で、これらのコマンドを 1 つずつ実行します。 同じポートで別のサーバーを起動する前に、実行中のサーバーを Ctrl+C で停止します。
+
+```sh
+cd skills/python-healthcheck/examples
+uv run --no-project --with python-healthcheck worker.py
+uv run --no-project --with python-healthcheck worker.py --offline
+uv run --no-project --with 'python-healthcheck[prometheus]' metrics.py
+uv run --no-project --with 'python-healthcheck[flask]' flask_service.py
+uv run --no-project --with 'python-healthcheck[fastapi]' --with uvicorn uvicorn fastapi_service:app
+uv run --no-project --with 'python-healthcheck[django]' django_service.py runserver 127.0.0.1:8000 --noreload
+```
+
+オフライン ワーカーは、コード 1 で意図的に終了します。 メトリックの例では、Prometheus テキストを発行しています。 各 Web の例は、次の要求を処理します。
+
+```sh
+curl -i http://127.0.0.1:8000/livez
+curl -i http://127.0.0.1:8000/readyz
+curl -i http://127.0.0.1:8000/healthcheck
+```
+
+選択した例で `online = True` を `False` に変更して再起動します。 それぞれ HTTP 200、503、500 を期待してください。 リポジトリ [例のチェック](https://github.com/wangsha/python-healthcheck/blob/main/scripts/check_examples.py) も同じプロセスでリカバリーを実行します。
