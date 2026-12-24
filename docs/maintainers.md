@@ -19,6 +19,12 @@
 
 ## License scanning
 
+FOSSA scans the runtime dependencies in `uv.lock`, including all optional
+extras. Keep the excluded development groups in `.fossa.yml` in sync with
+`pyproject.toml`. Compare `fossa analyze --output` with
+`uv export --locked --all-extras --no-default-groups --no-emit-project --no-hashes`
+when changing the groups.
+
 Store a push-only [FOSSA token](https://docs.fossa.com/docs/integrations/github-actions)
 as the repository Actions secret `FOSSA_API_KEY`. Run **FOSSA license scan**
 on `main` after adding the secret. Subsequent pushes to `main` analyze the

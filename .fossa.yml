@@ -1,0 +1,9 @@
+version: 3
+
+# Keep all runtime extras in uv.lock, including their transitive dependencies.
+uv:
+  exclude-groups:
+    - dev
+    - lint
+    - test
+    - tooling
