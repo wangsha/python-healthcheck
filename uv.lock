@@ -1105,7 +1105,7 @@ wheels = [
 
 [[package]]
 name = "python-healthcheck"
-version = "1.4.5"
+version = "1.5.0"
 source = { editable = "." }
 dependencies = [
     { name = "tomli", marker = "python_full_version < '3.11'" },
