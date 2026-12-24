@@ -46,5 +46,9 @@ assert json.loads(run("worker.py"))["failed_checks"] == []
 assert json.loads(run("worker.py", "--offline", expected=1))["failed_checks"] == [
     "database_check"
 ]
+assert json.loads(run("async_worker.py"))["failed_checks"] == []
+offline_async = json.loads(run("async_worker.py", "--offline", expected=1))
+assert offline_async["failed_checks"] == ["database_check"]
+assert offline_async["degraded_checks"] == ["cache_check"]
 assert 'healthcheck_up{check="queue_check"} 1.0' in run("metrics.py")
-print("worker and metrics passed")
+print("worker, async_worker and metrics passed")
