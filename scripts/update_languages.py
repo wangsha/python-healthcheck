@@ -6,7 +6,10 @@ from urllib.request import urlopen
 
 SOURCE = "https://translate.googleapis.com/translate_a/l?client=chrome&hl=en"
 HOME = "https://wangsha-python-healthcheck.docs7.io/"
-INTRO = """# Languages
+INTRO = """---
+title: "Languages"
+description: "Find a Chrome Translate language or open the guide in Google Translate."
+---
 
 ## Translate the current page in Chrome
 
@@ -49,5 +52,5 @@ def directory(targets):
 if __name__ == "__main__":
     with urlopen(SOURCE, timeout=15) as response:
         targets = json.load(response)["tl"]
-    path = Path(__file__).resolve().parents[1] / "docs" / "languages.md"
+    path = Path(__file__).resolve().parents[1] / "docs7" / "languages.mdx"
     path.write_text(directory(targets), encoding="utf-8")

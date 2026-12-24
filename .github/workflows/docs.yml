@@ -9,13 +9,6 @@ permissions:
   contents: read
 
 jobs:
-  docs7:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: python3 scripts/generate_docs7.py --check
   build:
     runs-on: ubuntu-latest
     steps:
@@ -26,8 +19,6 @@ jobs:
         with:
           version: "0.14.0"
           python-version: "3.12"
-      - run: cmp llms.txt docs/llms.txt
-      - run: uvx --no-build --python 3.12 --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
       - run: uv run --no-project --no-build --python 3.12 --with jinja2 python -m scripts.build_dashboard
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         if: github.ref == 'refs/heads/main'
