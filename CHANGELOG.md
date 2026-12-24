@@ -1,5 +1,12 @@
 # Healthcheck Changelog
 
+## [1.4.2](https://github.com/wangsha/python-healthcheck/compare/v1.4.1...v1.4.2) (2026-12-24)
+
+
+### Documentation
+
+* keep contributor icons on one line ([fe5a249](https://github.com/wangsha/python-healthcheck/commit/fe5a249d4cceb1641211b94aa766fab3b441c821))
+
 ## [1.4.1](https://github.com/wangsha/python-healthcheck/compare/v1.4.0...v1.4.1) (2026-12-24)
 
 
