@@ -21,8 +21,7 @@
   <a href="#dashboard">Dashboard</a> ·
   <a href="#json-api">JSON API</a> ·
   <a href="#resilience-options">Resilience</a> ·
-  <a href="#documentation">Documentation</a> ·
-  <a href="#development">Development</a>
+  <a href="#documentation">Documentation</a>
 </p>
 
 Register each dependency as a Python function. Run checks in a script or
@@ -201,6 +200,7 @@ Full guides, runnable examples, and operational references live on [Docs7](https
 | **Production best practices** | [Failure budgets, caching, secrets & recovery tests](https://wangsha-python-healthcheck.docs7.io/best-practices) |
 | **API reference** | [CheckRunner, HealthCheck, Caching, Scheduled runs & EnvironmentDump](https://wangsha-python-healthcheck.docs7.io/api) <a name="environment-diagnostics"></a> |
 | **Interactive demos** | [Live dashboard & Kubernetes probe simulator](https://wangsha-python-healthcheck.docs7.io/demo) |
+| **Development & releases** | [Local checks, 100% coverage & maintainer guide](https://wangsha-python-healthcheck.docs7.io/maintainers) <a name="development"></a> |
 | **LLM reference** | [llms.txt](https://wangsha-python-healthcheck.docs7.io/llms.txt) |
 
 ## Coding agents
@@ -210,20 +210,6 @@ Install the [python-healthcheck skill](https://wangsha-python-healthcheck.docs7.
 ```sh
 npx skills add wangsha/python-healthcheck --skill python-healthcheck
 ```
-
-## Development
-
-Use uv 0.14.x and Python 3.10–3.15:
-
-```sh
-uv sync --locked --extra all --group tooling
-uv run --no-sync python -m pytest --cov --cov-report=term-missing
-uv run --no-sync ruff check .
-uv run --no-sync ruff format --check .
-uv build
-```
-
-CI enforces **100% Python statement coverage**, tests the installed wheel on Python 3.10–3.15 (`uv sync --locked --no-dev --group test --extra all --no-editable` followed by `uv run --no-sync python -I -m pytest --import-mode=importlib`), and publishes releases via Release Please and PyPI Trusted Publishing. See the [maintainer guide](https://wangsha-python-healthcheck.docs7.io/maintainers) for full contributor and release workflows.
 
 ## Credits
 
