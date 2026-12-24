@@ -43,3 +43,77 @@
     display: none;
   }
 }
+
+/* The simulator inherits Docs7's typography and follows the active page theme. */
+.probe-simulator {
+  --pass: #08735c;
+  --fail: #b53822;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  margin-block: 1.5rem;
+}
+
+.dark .probe-simulator {
+  --pass: #71dcb9;
+  --fail: #ffab91;
+}
+
+.probe-simulator legend {
+  font-weight: 500;
+  margin-bottom: 0.5rem;
+}
+
+.probe-simulator label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-right: 1rem;
+  cursor: pointer;
+}
+
+.probe-simulator input {
+  accent-color: var(--pass);
+  width: 1rem;
+  height: 1rem;
+}
+
+.probe-simulator dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.probe-simulator dl > div {
+  background: color-mix(in srgb, currentColor 6%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.6rem 0.8rem;
+}
+
+.probe-simulator dt {
+  font: 0.85em/1.6 ui-monospace, monospace;
+}
+
+.probe-simulator dd {
+  margin: 0;
+  color: var(--pass);
+  font-weight: 500;
+}
+
+.probe-simulator .failure {
+  color: var(--fail);
+}
+
+/* An unavailable database takes priority over a cache outage. */
+.probe-simulator :is(.failure, .offline, .degraded),
+.probe-simulator:has(input:not(:checked)) :is(.healthy, .health dd:first-of-type),
+.probe-simulator:has(.database:not(:checked)) .readiness dd:first-of-type {
+  display: none;
+}
+
+.probe-simulator:has(input:not(:checked)) .health .failure,
+.probe-simulator:has(.database:not(:checked)) :is(.offline, .readiness .failure),
+.probe-simulator:has(.database:checked):has(.cache:not(:checked)) .degraded {
+  display: block;
+}

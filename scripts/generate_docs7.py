@@ -24,15 +24,6 @@ DESCRIPTIONS = {
 
 
 def embed(title, path, height):
-    if path == "embeds/probes.html":
-        # Size against the article column, which narrows when the sidebar opens.
-        return (
-            '<div style={{ containerType: "inline-size" }}>\n'
-            f'  <iframe title="{title}" src="{PAGES}{path}" width="100%" height="{height}" '
-            'loading="lazy" style={{ display: "block", border: 0, '
-            'height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>\n'
-            "</div>"
-        )
     return (
         f'<iframe title="{title}" src="{PAGES}{path}" width="100%" height="{height}" '
         'loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>'
@@ -51,11 +42,11 @@ def convert(slug, tag=None):
     if slug == "index":
         title = "Getting started"
     if slug == "demo":
-        # Docs7 renders MDX. Keep the browser-only JavaScript on GitHub Pages.
+        # Use a shared native component for the simulator and keep the dashboard embedded.
         start = body.index('<div class="probe-lab">')
         end = body.index("</script>", start) + len("</script>")
         title = "Interactive demos"
-        probe = embed("Kubernetes probe simulator", "embeds/probes.html", 326)
+        probe = 'import { ProbeSimulator } from "/snippets/probes.jsx"\n\n<ProbeSimulator />'
         dashboard = embed("Service health dashboard", "embeds/dashboard.html", 840)
         body = (
             body[:start] + probe + f"\n\n[Open the probe simulator]({PAGES}demo/)" + body[end:]

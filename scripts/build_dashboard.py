@@ -84,15 +84,20 @@ def probe_embed():
   --md-primary-fg-color: #08785f;
   --md-code-font-family: ui-monospace, monospace;
 }}
-body {{ margin:0; padding:2px; font: 15px/1.45 system-ui,sans-serif; }}
+body {{
+  margin:0; padding:2px; font:400 15px/1.5 system-ui,sans-serif;
+  color:light-dark(#303633,#dedfdf); -webkit-font-smoothing:antialiased;
+}}
 .probe-lab {{ box-sizing:border-box; min-height:calc(100dvh - 4px); padding:16px; }}
 .probe-lab fieldset {{ min-inline-size:0; }}
-.probe-lab legend {{ padding:0; }}
+.probe-lab legend {{ padding:0; font-weight:600; }}
 .probe-lab label {{ margin-right:12px; }}
 .probe-lab input {{ margin:0; }}
 .probe-lab dl {{ grid-template-columns:repeat(3,minmax(0,1fr)); margin:14px 0; }}
 .probe-lab dl div {{ padding:10px 12px; }}
-.probe-lab p {{ margin:0; }}
+.probe-lab dt {{ color:light-dark(#505954,#b6c1bd); }}
+.md-typeset .probe-lab dd {{ font-weight:500; }}
+.probe-lab p {{ margin:0; color:light-dark(#48534f,#bfc6c3); }}
 @media(max-width:440px) {{
   .probe-lab {{ padding:12px; }}
   .probe-lab dl {{ grid-template-columns:1fr; gap:5px; margin:10px 0; }}

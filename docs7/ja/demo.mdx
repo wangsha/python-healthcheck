@@ -7,9 +7,20 @@ description: "Python をインストールせずに、障害をシミュレー�
 
 オーダー サービスは、トラフィックを受け入れるためにデータベースが必要です。 オプションのキャッシュは、注文を中断せずに失敗する可能性があります。 依存関係を変更して、実行中のインスタンスが返す応答を確認します。 このシミュレーションは完全にブラウザで実行されます。
 
-<div style={{ containerType: "inline-size" }}>
-  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
-</div>
+import { ProbeSimulator } from "/snippets/probes.jsx"
+
+<ProbeSimulator
+  title="依存サービスの稼働状況"
+  database="注文データベース"
+  cache="Redis キャッシュ"
+  ok="正常"
+  failed="未準備"
+  success="成功"
+  failure="失敗"
+  healthy="リクエストを受け付けられます。両方の依存サービスが利用可能です。"
+  degraded="注文の転送を続けてください。Redis が復旧するまで読み取りが遅くなる場合があります。"
+  offline="新規注文の転送を停止してください。データベースの復旧中もプロセスは実行したままにしてください。"
+/>
 
 [プローブ シミュレータを開きます](https://wangsha.github.io/python-healthcheck/demo/)
 

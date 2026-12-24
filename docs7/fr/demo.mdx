@@ -7,9 +7,20 @@ traduction automatique · Chrome · [English](/demo)
 
 Un service de commandes a besoin de sa base de données pour accepter le trafic. Son cache optionnel peut échouer sans interrompre les commandes. Modifier une dépendance pour voir les réponses qu'une instance en cours d'exécution renverrait. Cette simulation s'exécute entièrement dans votre navigateur.
 
-<div style={{ containerType: "inline-size" }}>
-  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
-</div>
+import { ProbeSimulator } from "/snippets/probes.jsx"
+
+<ProbeSimulator
+  title="Disponibilité des dépendances"
+  database="Base de données des commandes"
+  cache="Cache Redis"
+  ok="OK"
+  failed="Pas prêt"
+  success="Succès"
+  failure="Échec"
+  healthy="Le service peut recevoir des requêtes. Les deux dépendances sont disponibles."
+  degraded="Continuez à acheminer les commandes. Les lectures peuvent être plus lentes jusqu’au rétablissement de Redis."
+  offline="Arrêtez d’acheminer les nouvelles commandes. Laissez le processus actif pendant le rétablissement de la base de données."
+/>
 
 [Ouvrir le simulateur de sonde](https://wangsha.github.io/python-healthcheck/demo/)
 

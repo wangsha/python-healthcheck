@@ -7,9 +7,20 @@ description: "在不安裝 Python 的情況下模擬中斷並探索服務儀表�
 
 訂單服務需要其資料庫才能接受流量。 它的可選快取可能會在不中斷訂單的情況下失敗。 更改依賴項以查看正在執行的實例將傳回的回應。 此模擬完全在您的瀏覽器中運行。
 
-<div style={{ containerType: "inline-size" }}>
-  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
-</div>
+import { ProbeSimulator } from "/snippets/probes.jsx"
+
+<ProbeSimulator
+  title="相依服務可用性"
+  database="訂單資料庫"
+  cache="Redis 快取"
+  ok="正常"
+  failed="尚未就緒"
+  success="成功"
+  failure="失敗"
+  healthy="可以接收請求。兩個相依服務皆可用。"
+  degraded="繼續轉送訂單請求。Redis 恢復前，讀取速度可能會變慢。"
+  offline="停止轉送新訂單請求。資料庫復原期間，請讓程序繼續執行。"
+/>
 
 [打開探針模擬器](https://wangsha.github.io/python-healthcheck/demo/)
 

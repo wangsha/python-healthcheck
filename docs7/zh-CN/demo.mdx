@@ -7,9 +7,20 @@ description: "模拟中断并在不安装 Python 的情况下探索服务仪表�
 
 订单服务需要其数据库来接受流量。 它的可选缓存可能会在不中断订单的情况下失败。 更改依赖项以查看正在运行的实例将返回的响应。 此模拟完全在您的浏览器中运行。
 
-<div style={{ containerType: "inline-size" }}>
-  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
-</div>
+import { ProbeSimulator } from "/snippets/probes.jsx"
+
+<ProbeSimulator
+  title="依赖服务可用性"
+  database="订单数据库"
+  cache="Redis 缓存"
+  ok="正常"
+  failed="未就绪"
+  success="成功"
+  failure="失败"
+  healthy="可以接收请求。两个依赖服务均可用。"
+  degraded="继续转发订单请求。Redis 恢复前，读取速度可能会变慢。"
+  offline="停止转发新订单请求。数据库恢复期间，请保持进程运行。"
+/>
 
 [打开探头模拟器](https://wangsha.github.io/python-healthcheck/demo/)
 

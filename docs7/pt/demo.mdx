@@ -7,9 +7,20 @@ Tradução automática · Chrome · [English](/demo)
 
 Um serviço de pedidos precisa de seu banco de dados para aceitar o tráfego. Seu cache opcional pode falhar sem interromper os pedidos. Altere uma dependência para ver as respostas que uma instância em execução retornaria. Esta simulação é executada inteiramente no seu navegador.
 
-<div style={{ containerType: "inline-size" }}>
-  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
-</div>
+import { ProbeSimulator } from "/snippets/probes.jsx"
+
+<ProbeSimulator
+  title="Disponibilidade das dependências"
+  database="Banco de dados de pedidos"
+  cache="Cache do Redis"
+  ok="OK"
+  failed="Indisponível"
+  success="Sucesso"
+  failure="Falha"
+  healthy="O serviço pode receber solicitações. Ambas as dependências estão disponíveis."
+  degraded="Continue encaminhando pedidos. As leituras podem ser mais lentas até que o Redis se recupere."
+  offline="Pare de encaminhar novos pedidos. Mantenha o processo ativo enquanto o banco de dados se recupera."
+/>
 
 [Abra o Simulador de Probe](https://wangsha.github.io/python-healthcheck/demo/)
 

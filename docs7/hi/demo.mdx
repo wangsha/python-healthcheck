@@ -7,9 +7,20 @@ description: "एक आउटेज का अनुकरण करें औ�
 
 ट्रैफ़िक स्वीकार करने के लिए एक ऑर्डर सेवा को अपने डेटाबेस की आवश्यकता होती है। इसका वैकल्पिक कैश ऑर्डर को बाधित किए बिना विफल हो सकता है। एक रनिंग इंस्टेंस वापस आने वाली प्रतिक्रियाओं को देखने के लिए एक निर्भरता बदलें। यह सिमुलेशन पूरी तरह से आपके ब्राउज़र में चलता है।
 
-<div style={{ containerType: "inline-size" }}>
-  <iframe title="Kubernetes probe simulator" src="https://wangsha.github.io/python-healthcheck/embeds/probes.html" width="100%" height="326" loading="lazy" style={{ display: "block", border: 0, height: "clamp(232px, 415px - 30cqw, 326px)" }}></iframe>
-</div>
+import { ProbeSimulator } from "/snippets/probes.jsx"
+
+<ProbeSimulator
+  title="निर्भर सेवाओं की उपलब्धता"
+  database="ऑर्डर डेटाबेस"
+  cache="Redis कैश"
+  ok="ठीक"
+  failed="तैयार नहीं"
+  success="सफल"
+  failure="विफल"
+  healthy="सेवा अनुरोध लेने के लिए तैयार है। दोनों निर्भर सेवाएँ उपलब्ध हैं।"
+  degraded="ऑर्डर भेजते रहें। Redis के फिर से उपलब्ध होने तक डेटा पढ़ने में अधिक समय लग सकता है।"
+  offline="नए ऑर्डर भेजना बंद करें। डेटाबेस के फिर से उपलब्ध होने तक प्रोसेस चालू रखें।"
+/>
 
 [जांच सिम्युलेटर खोलें](https://wangsha.github.io/python-healthcheck/demo/)
 
