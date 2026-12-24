@@ -47,7 +47,12 @@ def render(healthy):
     """
     if page.count("<main>") != 1 or page.count("</style>") != 1:
         raise ValueError("Check the dashboard template before injecting demo controls")
-    return page.replace("<main>", "<main>" + controls).replace("</style>", style + "</style>")
+    widget = Path("overrides/partials/context7.html").read_text(encoding="utf-8")
+    return (
+        page.replace("<main>", "<main>" + controls)
+        .replace("</style>", style + "</style>")
+        .replace("</body>", widget + "</body>")
+    )
 
 
 if __name__ == "__main__":

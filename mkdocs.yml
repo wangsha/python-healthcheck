@@ -5,6 +5,7 @@ repo_url: https://github.com/wangsha/python-healthcheck
 repo_name: wangsha/python-healthcheck
 theme:
   name: material
+  custom_dir: overrides
   icon:
     logo: material/pulse
   font: false
