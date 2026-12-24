@@ -98,9 +98,10 @@ From the repository root with all extras installed, run
 uv run --no-sync python scripts/check_examples.py
 npx skills add . --list
 uvx --python 3.12 --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
+uv run --no-project --no-build --python 3.12 --with jinja2 python -m scripts.build_dashboard
 ```
 
-Replace `build --strict` with `serve` for a local preview. The Pages workflow
+Preview the generated site with `python -m http.server --bind 127.0.0.1 --directory site`. The Pages workflow
 checks the two copies of `llms.txt` and builds on pull requests. Only a push
 to main or a manual run on main can publish. Keep the public guide and skill
 examples aligned with the published Python API. The repository-level

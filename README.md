@@ -13,7 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="#try-the-demo">Try the demo</a> ·
+  <a href="https://wangsha.github.io/python-healthcheck/dashboard/">Live demo</a> ·
+  <a href="#try-the-demo">Local demo</a> ·
   <a href="#coding-agents">Coding agents</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#web-integrations">Web integrations</a> ·
@@ -39,6 +40,9 @@ monitors and a dashboard to browsers.
 </picture>
 
 ## Try the demo
+
+[Open the live dashboard](https://wangsha.github.io/python-healthcheck/dashboard/) to filter checks, inspect JSON and
+restore a simulated payment outage in your browser. No installation or login required.
 
 Run the dashboard with [uv](https://docs.astral.sh/uv/)
 from any directory, without cloning the repository.

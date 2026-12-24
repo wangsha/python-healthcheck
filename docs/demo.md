@@ -47,7 +47,11 @@ Readiness checks only the database. The liveness endpoint responds whenever
 the process can serve HTTP. Kubernetes applies its own failure thresholds
 before changing traffic or restarting the container.
 
-## Run the real dashboard
+## Explore the dashboard
+
+[Open the live dashboard](https://wangsha.github.io/python-healthcheck/dashboard/). Switch between simulated outage and recovery snapshots, filter checks and expand the raw JSON. The site generates both snapshots at build time.
+
+## Run the local dashboard
 
 ```sh
 uvx python-healthcheck demo

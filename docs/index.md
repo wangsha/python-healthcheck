@@ -4,7 +4,8 @@ Run the same dependency checks in a worker, in a deployment probe, or behind
 a Flask, FastAPI or Django endpoint. Each check returns a boolean and a
 JSON-serializable result. Use a unique function name for each dependency.
 
-[Try the probe simulator](demo.md){ .md-button .md-button--primary }
+[Open the live dashboard](https://wangsha.github.io/python-healthcheck/dashboard/){ .md-button .md-button--primary }
+[Try the probe simulator](demo.md){ .md-button }
 [Choose your framework](examples.md){ .md-button }
 
 Run `uvx python-healthcheck demo` to open a local dashboard with simulated
