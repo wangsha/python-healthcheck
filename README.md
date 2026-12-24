@@ -36,7 +36,8 @@ monitors and a self-contained dashboard to browsers.
 
 ## Features
 
-- **Zero-dependency standalone runner** — runs sync and async checks with `CheckRunner` using only the Python standard library on Python 3.11+ (single `tomli` dependency on Python 3.10) → [Quick start](#quick-start) · [API reference](https://wangsha-python-healthcheck.docs7.io/api#standalone-runner)
+- **Zero-dependency standalone runner** — runs checks with `CheckRunner` using only the Python standard library on Python 3.11+ (single `tomli` dependency on Python 3.10) → [Quick start](#quick-start) · [API reference](https://wangsha-python-healthcheck.docs7.io/api#standalone-runner)
+- **Native async & mixed checks** — awaits `async def` checks and runs sync checks in worker threads via `run_async()`, `run_fresh_async()`, and FastAPI → [Async checks](#async-checks)
 - **Built-in dashboard & JSON API** — one endpoint serves JSON to monitors and a light/dark HTML dashboard to browsers with zero external JS or CSS → [Dashboard](#dashboard) · [JSON API](#json-api)
 - **Security-first design** — minimal dependency surface, password-protected output redaction, cache isolation, HTML autoescaping, and CSP nonces → [Security](#security)
 - **Optional web adapters** — drop-in support for Flask, FastAPI (async), and Django with optional host/subdomain routing → [Framework examples](https://wangsha-python-healthcheck.docs7.io/examples)
@@ -122,6 +123,34 @@ raise SystemExit(1 if report["failed_checks"] else 0)
 ```
 
 To expose `/healthcheck` over HTTP, see the [Flask](https://wangsha-python-healthcheck.docs7.io/examples#flask), [FastAPI](https://wangsha-python-healthcheck.docs7.io/examples#fastapi), and [Django](https://wangsha-python-healthcheck.docs7.io/examples#django) guides.
+
+## Async checks
+
+Register `async def` checks alongside synchronous checks and call `await runner.run_async()` (or `await runner.run_fresh_async()` to bypass caching). Coroutines are awaited directly on the event loop while synchronous checks run in worker threads so they don't block it:
+
+```python
+import asyncio
+
+from healthcheck import CheckRunner
+
+
+async def event_loop_check():
+    loop = asyncio.get_running_loop()
+    start = loop.time()
+    await asyncio.sleep(0)
+    delay_ms = round((loop.time() - start) * 1000, 2)
+    return delay_ms < 500, {"delay_ms": delay_ms}
+
+
+runner = CheckRunner(
+    checkers=[disk_space_check, event_loop_check],
+    timeout=2.0,
+    parallel=True,
+)
+report = asyncio.run(runner.run_async())
+```
+
+FastAPI routes (`HealthCheck(app, "/healthcheck")` and `KubernetesProbes`) use the async runner automatically. Flask and Django routes use the synchronous runner.
 
 ## Dashboard
 
