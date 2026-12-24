@@ -2,10 +2,12 @@ import asyncio
 import json
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
-from healthcheck import CheckRunner, HealthCheck, format_results
+from healthcheck import CheckRunner, HealthCheck, check_reduce, format_results
 
 
 def test_standalone_import_and_execution():
@@ -123,3 +125,246 @@ def test_disabled_cache_skips_provider_and_memory():
         assert row["output"] == index
         assert row["expires_in_seconds"] == 0
     assert runner.cache == {}
+
+
+def test_runner_and_check_option_validation():
+    for bad_timeout in (0, -1, True, "1"):
+        with pytest.raises(ValueError):
+            CheckRunner(timeout=bad_timeout)
+    with pytest.raises(TypeError):
+        CheckRunner(parallel="yes")
+    for bad_int in (0, -2, False, "2"):
+        with pytest.raises(ValueError):
+            CheckRunner(max_workers=bad_int)
+        with pytest.raises(ValueError):
+            CheckRunner(failure_threshold=bad_int)
+    runner = CheckRunner()
+    with pytest.raises(TypeError):
+        runner.add_check(lambda: (True, "ok"), critical="no")
+    with pytest.raises(ValueError):
+        runner.add_check(lambda: (True, "ok"), timeout=0)
+    with pytest.raises(ValueError):
+        runner.add_check(lambda: (True, "ok"), failure_threshold=0)
+
+
+def test_per_check_timeouts_sync_and_async():
+    release = threading.Event()
+
+    def slow_sync():
+        release.wait(2)
+        return True, "late"
+
+    def fast_sync():
+        return True, runner.details_authorized
+
+    def broken_sync():
+        raise ValueError("boom")
+
+    async def slow_async():
+        await asyncio.sleep(2)
+        return True, "late"
+
+    runner = CheckRunner(
+        timeout=0.05,
+        details_password="fixture",
+        cache=False,
+        log_on_failure=False,
+    )
+    runner.add_check(fast_sync, timeout=1.0)
+    runner.add_check(slow_sync)
+    runner.add_check(broken_sync)
+
+    try:
+        start = time.perf_counter()
+        report = runner.run()
+        assert time.perf_counter() - start < 1.0
+        assert report["failed_checks"] == ["slow_sync", "broken_sync"]
+        assert all(row["output"] == "Password required" for row in report["results"])
+
+        private = runner.run_fresh(include_details=True)
+        assert private["fast_sync"]["output"] is True
+        assert "TimeoutError: Check timed out after 0.05s" == private["slow_sync"]["output"]
+        assert private["broken_sync"]["output"] == "ValueError: boom"
+
+        async_runner = CheckRunner(timeout=0.05, cache=False, log_on_failure=False)
+        async_runner.add_check(slow_async)
+        async_runner.add_check(slow_sync, timeout=0.05)
+
+        async def exercise():
+            t0 = time.perf_counter()
+            res = await async_runner.run_fresh_async(include_details=True)
+            assert time.perf_counter() - t0 < 1.0
+            assert res["slow_async"]["passed"] is False
+            assert "timed out" in res["slow_async"]["output"]
+            assert res["slow_sync"]["passed"] is False
+            assert "timed out" in res["slow_sync"]["output"]
+
+        asyncio.run(exercise())
+    finally:
+        release.set()
+
+
+def test_parallel_execution_sync_and_async_preserves_order_and_cache():
+    barrier = threading.Barrier(2, timeout=2)
+    calls = []
+
+    def first():
+        calls.append("first")
+        barrier.wait()
+        return True, runner.details_authorized
+
+    def second():
+        calls.append("second")
+        barrier.wait()
+        return False, "fail"
+
+    runner = CheckRunner(
+        parallel=True,
+        max_workers=2,
+        details_password="fixture",
+        log_on_failure=False,
+    )
+    runner.add_check(first)
+    runner.add_check(second)
+
+    report = runner.run()
+    assert [r["checker"] for r in report["results"]] == ["second", "first"]
+    assert len(calls) == 2
+    # Cached hit skips parallel execution
+    assert [r["checker"] for r in runner.run()["results"]] == ["second", "first"]
+    assert len(calls) == 2
+
+    fresh = runner.run_fresh(include_details=True)
+    assert list(fresh) == ["first", "second"]
+    assert fresh["first"]["output"] is True
+    assert fresh["second"]["output"] == "fail"
+
+    async def exercise_async():
+        ready = asyncio.Event()
+        started = 0
+
+        async def a_one():
+            nonlocal started
+            started += 1
+            if started == 2:
+                ready.set()
+            await asyncio.wait_for(ready.wait(), timeout=2)
+            return True, async_runner.details_authorized
+
+        async def a_two():
+            nonlocal started
+            started += 1
+            if started == 2:
+                ready.set()
+            await asyncio.wait_for(ready.wait(), timeout=2)
+            return False, "err"
+
+        async_runner = CheckRunner(
+            parallel=True,
+            details_password="fixture",
+            log_on_failure=False,
+        )
+        async_runner.add_check(a_one)
+        async_runner.add_check(a_two)
+
+        snap = await async_runner.run_async()
+        assert [r["checker"] for r in snap["results"]] == ["a_two", "a_one"]
+        # Cached hit
+        snap2 = await async_runner.run_async()
+        assert [r["checker"] for r in snap2["results"]] == ["a_two", "a_one"]
+
+        started = 0
+        ready.clear()
+        fresh_async = await async_runner.run_fresh_async(include_details=True)
+        assert list(fresh_async) == ["a_one", "a_two"]
+        assert fresh_async["a_one"]["output"] is True
+        assert fresh_async["a_two"]["output"] == "err"
+
+    asyncio.run(exercise_async())
+
+
+def test_non_critical_degraded_checks_and_sorting():
+    states = {"db": True, "cache": True}
+
+    def db():
+        return states["db"], "db-status"
+
+    def optional_cache():
+        return states["cache"], "cache-status"
+
+    runner = CheckRunner(cache=False, log_on_failure=False)
+    runner.add_check(db)
+    runner.add_check(optional_cache, critical=False)
+
+    ok = runner.run()
+    assert ok["status"] == "success"
+    assert ok["summary"]["degraded"] == 0
+    assert ok["degraded_checks"] == []
+    assert [r["checker"] for r in ok["results"]] == ["db", "optional_cache"]
+    assert ok["results"][1]["critical"] is False
+    assert "degraded" not in ok["results"][1]
+
+    states["cache"] = False
+    degraded = runner.run()
+    assert degraded["status"] == "degraded"
+    assert degraded["failed_checks"] == []
+    assert degraded["degraded_checks"] == ["optional_cache"]
+    assert degraded["summary"]["passed"] == 1
+    assert degraded["summary"]["degraded"] == 1
+    assert degraded["summary"]["failed"] == 0
+    assert [r["checker"] for r in degraded["results"]] == ["optional_cache", "db"]
+    assert degraded["results"][0]["degraded"] is True
+    assert check_reduce(True, runner.run_fresh()["optional_cache"]) is True
+
+    states["db"] = False
+    failed = runner.run()
+    assert failed["status"] == "failure"
+    assert failed["failed_checks"] == ["db"]
+    assert failed["degraded_checks"] == ["optional_cache"]
+    assert [r["checker"] for r in failed["results"]] == ["db", "optional_cache"]
+    assert check_reduce(True, runner.run_fresh()["db"]) is False
+
+
+def test_consecutive_failure_threshold_and_recovery():
+    outcomes = iter([False, False, False, True, False, False])
+
+    def flaky():
+        return next(outcomes), "detail"
+
+    runner = CheckRunner(
+        success_ttl=60,
+        failed_ttl=5,
+        failure_threshold=1,
+        log_on_failure=False,
+    )
+    runner.add_check(flaky, failure_threshold=3)
+
+    # Failure 1 & 2 are dampened to passed=True, cached with failed_ttl (5s, not 60s)
+    first = runner.run()
+    assert first["status"] == "success"
+    assert first["failed_checks"] == []
+    assert runner.cache["flaky"]["expires"] - runner.cache["flaky"]["timestamp"] == 5
+    runner.cache["flaky"]["expires"] = 0
+
+    second = runner.run()
+    assert second["status"] == "success"
+    runner.cache["flaky"]["expires"] = 0
+
+    # Failure 3 crosses the threshold
+    third = runner.run()
+    assert third["status"] == "failure"
+    assert third["failed_checks"] == ["flaky"]
+    runner.cache["flaky"]["expires"] = 0
+
+    # Recovery resets counter and uses success_ttl
+    fourth = runner.run()
+    assert fourth["status"] == "success"
+    assert runner.cache["flaky"]["expires"] - runner.cache["flaky"]["timestamp"] == 60
+    runner.cache["flaky"]["expires"] = 0
+
+    # Next failure is dampened again because counter reset on recovery
+    fifth = runner.run()
+    assert fifth["status"] == "success"
+    runner.cache["flaky"]["expires"] = 0
+    sixth = asyncio.run(runner.run_async())
+    assert sixth["status"] == "success"

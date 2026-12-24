@@ -278,3 +278,78 @@ def test_fastapi_authentication_and_vary_headers():
             assert "private diagnostic" not in (await client.get("/h")).text
 
     asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("framework", ["flask", "fastapi", "django"])
+def test_degraded_http_status_and_dashboard(framework):
+    health = HealthCheck(
+        degraded_status=207,
+        details_password="fixture",
+        log_on_failure=False,
+    )
+    health.add_check(lambda: (True, "ok"))
+
+    def optional_cache():
+        return False, "cache miss <script>bad</script>"
+
+    health.add_check(optional_cache, critical=False)
+
+    if framework == "flask":
+        from flask import Flask
+
+        app = Flask(__name__)
+        health.init_app(app, "/h")
+        client = app.test_client()
+        json_res = client.get("/h")
+        html_res = client.get("/h", headers=headers(html=True))
+        unlocked_res = client.get("/h", headers=headers(html=True, password="fixture"))
+        j_status, j_body = json_res.status_code, json_res.get_json()
+        h_status, h_body = html_res.status_code, html_res.data.decode()
+        u_body = unlocked_res.data.decode()
+    elif framework == "fastapi":
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+
+        app = FastAPI()
+        health.init_app(app, "/h")
+
+        async def fetch():
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                r1 = await client.get("/h")
+                r2 = await client.get("/h", headers=headers(html=True))
+                r3 = await client.get("/h", headers=headers(html=True, password="fixture"))
+                return r1.status_code, r1.json(), r2.status_code, r2.text, r3.text
+
+        j_status, j_body, h_status, h_body, u_body = asyncio.run(fetch())
+    else:
+        import json
+
+        from django.conf import settings
+        from django.test import RequestFactory
+
+        if not settings.configured:
+            import django
+
+            settings.configure(SECRET_KEY="test-only", ALLOWED_HOSTS=["testserver"])
+            django.setup()
+        view = health.as_django_view()
+        rf = RequestFactory()
+        r1 = view(rf.get("/h"))
+        r2 = view(rf.get("/h", headers=headers(html=True)))
+        r3 = view(rf.get("/h", headers=headers(html=True, password="fixture")))
+        j_status, j_body = r1.status_code, json.loads(r1.content)
+        h_status, h_body = r2.status_code, r2.content.decode()
+        u_body = r3.content.decode()
+
+    assert j_status == 207
+    assert j_body["status"] == "degraded"
+    assert j_body["degraded_checks"] == ["optional_cache"]
+    assert j_body["results"][0]["output"] == "Password required"
+    assert h_status == 207
+    assert "Degraded" in h_body
+    assert '<span class="degraded">&#34;degraded&#34;</span>' in h_body
+    assert "cache miss" not in h_body
+    assert "cache miss &lt;script&gt;bad&lt;/script&gt;" in u_body
+    assert "<script>bad" not in u_body

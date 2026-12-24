@@ -268,7 +268,7 @@ the server. The disk check moves to the top and the endpoint returns HTTP 500.
 
 | When you want to… | Use |
 | --- | --- |
-| Find a failing dependency | Failed checks appear first. Filter by **Failed**, **Passed**, or **All**. |
+| Find a failing dependency | Failed checks appear first, followed by degraded non-critical checks. Filter by **Failed**, **Degraded** (when non-critical checks are registered), **Passed**, or **All**. |
 | Investigate a slow check | Compare durations and expand a row to inspect its output. |
 | Identify a deployment | Show the version, host, stage, region and custom [application metadata](#application-metadata). |
 | Compare with a monitor | Expand **Raw JSON** to inspect the dashboard snapshot. |
@@ -447,6 +447,8 @@ probes = KubernetesProbes(
     liveness=[],
     readiness=[database_check],
     startup=[initialization_check],
+    timeout=2.0,
+    parallel=True,
 )
 probes.init_app(app)  # Flask or FastAPI
 ```
@@ -507,6 +509,30 @@ health.add_check(disk_space_check)
 ```
 
 For a single uncached run, use `run_fresh()` or `run_fresh_async()`.
+
+## Resilience options
+
+Configure timeouts, concurrency, non-critical checks and flap dampening on
+`CheckRunner`, `HealthCheck` or individual checks:
+
+```python
+health = HealthCheck(
+    app,
+    "/healthcheck",
+    timeout=2.0,  # Default per-check timeout in seconds
+    parallel=True,  # Run uncached checks concurrently
+    max_workers=4,  # Thread pool cap for parallel sync runs
+    failure_threshold=2,  # Consecutive failures before flipping to failed
+    degraded_status=200,  # HTTP status when only non-critical checks fail
+)
+health.add_check(database_check, timeout=1.0, failure_threshold=1)
+health.add_check(optional_cache_check, critical=False)
+```
+
+- **Timeouts:** A check that exceeds its timeout fails with `TimeoutError` without blocking the runner. Sync timeouts use a worker thread with non-blocking shutdown; async timeouts use `asyncio.wait_for`.
+- **Parallel execution:** When `parallel=True`, uncached checks run concurrently (in a thread pool for sync runs, `asyncio.gather` for async runs) while keeping deterministic registration and failure-first ordering in the report.
+- **Degraded checks:** Checks registered with `critical=False` report `status: "degraded"` (with `degraded_checks` and `summary.degraded`) when they fail without failing critical checks, returning `degraded_status` (defaulting to `success_status`) and keeping Kubernetes probes healthy.
+- **Failure thresholds:** A check with `failure_threshold > 1` absorbs transient failures below the threshold (re-checking on `failed_ttl`) and resets its counter immediately upon recovery.
 
 ## Scheduled checks
 
