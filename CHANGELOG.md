@@ -1,5 +1,17 @@
 # Healthcheck Changelog
 
+## [1.5.0](https://github.com/wangsha/python-healthcheck/compare/v1.4.4...v1.5.0) (2026-12-24)
+
+
+### Features
+
+* **docs:** localize native probe simulator and preserve theme across navigation ([71c8ce0](https://github.com/wangsha/python-healthcheck/commit/71c8ce06e7916b7a5a6a3aee5fdf8b170ffebc1a))
+
+
+### Bug Fixes
+
+* **docs:** sync system appearance after Docs7 loads and on Safari page restore ([453dc41](https://github.com/wangsha/python-healthcheck/commit/453dc41f0ed9f3eb4492d53303e1b8e385fc9820))
+
 ## [1.4.4](https://github.com/wangsha/python-healthcheck/compare/v1.4.3...v1.4.4) (2026-12-24)
 
 
