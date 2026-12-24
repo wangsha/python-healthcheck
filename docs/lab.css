@@ -1,0 +1,11 @@
+.probe-lab {border:1px solid var(--md-default-fg-color--lightest);border-radius:.5rem;padding:1rem}
+.probe-lab fieldset {border:0;padding:0;margin:0}
+.probe-lab legend {font-weight:700;margin-bottom:.6rem}
+.probe-lab label {display:inline-flex;align-items:center;gap:.35rem;margin-right:1rem;cursor:pointer}
+.probe-lab input {appearance:auto;position:static;opacity:1;accent-color:var(--md-primary-fg-color);width:.9rem;height:.9rem}
+.probe-lab dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(8rem,1fr));gap:.6rem}
+.probe-lab dl div {background:var(--md-code-bg-color);padding:.8rem;border-radius:.35rem}
+.md-typeset .probe-lab dd {margin:.3rem 0 0;font-weight:700;color:light-dark(#00695c,#80cbc4)}
+.md-typeset .probe-lab .down {color:light-dark(#b3261e,#ffab91)}
+.probe-lab dt {font-family:var(--md-code-font-family);font-size:.75rem}
+.probe-lab p {margin-bottom:0}

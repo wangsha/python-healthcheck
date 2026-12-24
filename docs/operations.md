@@ -1,6 +1,6 @@
 # Operations
 
-Install only what you need. For example, `python -m pip install ".[fastapi,redis,prometheus]"`
+Install only what you need. For example, `python -m pip install "python-healthcheck[fastapi,redis,prometheus]"`
 includes the FastAPI dashboard, Redis backend and Prometheus client.
 All examples below use an existing check function named `db_check`.
 

@@ -14,6 +14,7 @@
 
 <p align="center">
   <a href="#try-the-demo">Try the demo</a> ·
+  <a href="#coding-agents">Coding agents</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#web-integrations">Web integrations</a> ·
   <a href="#dashboard">Dashboard</a> ·
@@ -21,7 +22,7 @@
   <a href="#protect-check-output">Protect check output</a> ·
   <a href="#subdomains">Subdomains</a> ·
   <a href="#operations">Operations</a> ·
-  <a href="docs/index.md">Documentation</a> ·
+  <a href="https://wangsha.github.io/python-healthcheck/">Documentation</a> ·
   <a href="#caching">Caching</a> ·
   <a href="#scheduled-checks">Scheduled checks</a> ·
   <a href="#development">Development</a>
@@ -73,6 +74,21 @@ Flask extra. Your project's dependencies stay unchanged.
 
 With pip, run `python -m pip install "python-healthcheck[flask]"` in a virtual environment
 and run `python-healthcheck demo`.
+
+## Coding agents
+
+Install the [python-healthcheck skill](https://wangsha.github.io/python-healthcheck/agents/)
+in a service repository to guide your coding agent through framework integration,
+probe design and outage tests.
+
+```sh
+npx skills add wangsha/python-healthcheck --skill python-healthcheck
+```
+
+[Production best practices](https://wangsha.github.io/python-healthcheck/best-practices/) ·
+[Probe simulator](https://wangsha.github.io/python-healthcheck/demo/) ·
+[Runnable examples](https://wangsha.github.io/python-healthcheck/examples/) ·
+[llms.txt](https://wangsha.github.io/python-healthcheck/llms.txt)
 
 ## Quick start
 
@@ -441,7 +457,7 @@ Replace the two example functions with your checks. In Django, append
 
 Only configured groups register routes. Each request runs fresh checks and
 returns `200 ok` or `503 failed` without diagnostic output.
-[See an example Kubernetes manifest](docs/operations.md#kubernetes-probes).
+[See an example Kubernetes manifest](https://wangsha.github.io/python-healthcheck/operations/#kubernetes-probes).
 
 ### Redis cache
 
@@ -567,9 +583,8 @@ ships inside the package.
 
 ### Documentation and releases
 
-Read the [getting started guide](docs/index.md) and [API reference](docs/api.md)
-directly in the repository. For version-specific guidance, open these files
-at the corresponding Git tag.
+Read the [getting started guide](https://wangsha.github.io/python-healthcheck/) and [API reference](https://wangsha.github.io/python-healthcheck/api/)
+on GitHub Pages. For a specific version, open the docs directory at the corresponding Git tag.
 
 CI enforces **100% Python statement coverage**. When configured, SonarQube Cloud
 analyzes maintainability and imports the same coverage report as Codecov.
@@ -579,8 +594,8 @@ Scorecard reports repository security findings. Release Please prepares
 release PRs from Conventional Commits. After merge, the release workflow
 tests the tagged revision and publishes via PyPI Trusted Publishing.
 
-See the [maintainer guide](docs/maintainers.md) for service setup and the
-[operations guide](docs/operations.md) for metrics, cache and probe examples.
+See the [maintainer guide](https://wangsha.github.io/python-healthcheck/maintainers/) for service setup and the
+[operations guide](https://wangsha.github.io/python-healthcheck/operations/) for metrics, cache and probe examples.
 
 ## Credits
 
@@ -610,7 +625,7 @@ continuation. Thank you to Frank and everyone who contributed to the original pr
 <!-- ALL-CONTRIBUTORS-LIST:END -->
 
 We recognize code, testing, documentation and project maintenance through
-[All Contributors](https://allcontributors.org/). See the [maintainer guide](docs/maintainers.md)
+[All Contributors](https://allcontributors.org/). See the [maintainer guide](https://wangsha.github.io/python-healthcheck/maintainers/)
 to add a contributor.
 
 ## License

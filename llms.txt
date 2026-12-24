@@ -1,0 +1,16 @@
+# python-healthcheck
+
+> Python library for dependency checks, JSON status reports, HTML dashboards and Kubernetes probes. Install python-healthcheck and import healthcheck.
+
+## Documentation
+
+- [Getting started](https://wangsha.github.io/python-healthcheck/): Minimal synchronous and asynchronous usage.
+- [Frameworks and examples](https://wangsha.github.io/python-healthcheck/examples/): Flask, FastAPI, Django, worker and Prometheus examples.
+- [Best practices](https://wangsha.github.io/python-healthcheck/best-practices/): Failure budgets, secrets, caching and recovery tests.
+- [Operations](https://wangsha.github.io/python-healthcheck/operations/): Kubernetes, Redis, Prometheus and OpenTelemetry.
+- [API reference](https://wangsha.github.io/python-healthcheck/api/): Methods, configuration and defaults.
+
+## Coding agents
+
+- [Agent skill](https://raw.githubusercontent.com/wangsha/python-healthcheck/main/skills/python-healthcheck/SKILL.md): Integrate checks into a service.
+- [Contributor instructions](https://raw.githubusercontent.com/wangsha/python-healthcheck/main/AGENTS.md): Work on the library itself.

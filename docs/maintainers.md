@@ -89,3 +89,19 @@ npx --yes @all-contributors/cli@7.2.2 generate
 Review and stage both `.all-contributorsrc` and `README.md`. Automatic commits
 are disabled. The optional All Contributors GitHub App can also open
 recognition PRs once it has been installed on the repository.
+
+## Documentation and agent skill
+
+From the repository root with all extras installed, run
+
+```sh
+uv run --no-sync python scripts/check_examples.py
+npx skills add . --list
+uvx --python 3.12 --from mkdocs==1.6.1 --with mkdocs-material==9.8.3 mkdocs build --strict
+```
+
+Replace `build --strict` with `serve` for a local preview. The Pages workflow
+checks the two copies of `llms.txt` and builds on pull requests. Only a push
+to main or a manual run on main can publish. Keep the public guide and skill
+examples aligned with the published Python API. The repository-level
+`context7.json` selects documentation for indexing.

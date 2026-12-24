@@ -4,13 +4,13 @@ Run the same dependency checks in a worker, in a deployment probe, or behind
 a Flask, FastAPI or Django endpoint. Each check returns a boolean and a
 JSON-serializable result. Use a unique function name for each dependency.
 
-- [README](../README.md) — installation, framework examples and dashboard
-- [API reference](api.md) — runner methods, configuration and return values
-- [Operations guide](operations.md) — metrics, Redis and Kubernetes
-- [Maintainer guide](maintainers.md) — testing, repository setup and publishing
+[Try the probe simulator](demo.md){ .md-button .md-button--primary }
+[Choose your framework](examples.md){ .md-button }
 
-[Try the demo](../README.md#try-the-demo) with `uv run demo.py` from a checkout
-or `uvx python-healthcheck demo`.
+Run `uvx python-healthcheck demo` to open a local dashboard with simulated
+dependencies. See [production best practices](best-practices.md) for
+deciding what belongs in each probe or [install the agent skill](agents.md)
+to add checks to an existing service.
 
 ## First check
 

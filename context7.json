@@ -1,0 +1,13 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "python-healthcheck",
+  "description": "Python dependency checks, HTTP dashboards and Kubernetes probes for Flask, FastAPI, Django and standalone workers.",
+  "branch": "main",
+  "folders": ["docs", "skills/python-healthcheck/references"],
+  "excludeFiles": ["maintainers.md", "demo.md"],
+  "rules": [
+    "Install python-healthcheck and import healthcheck. Select web extras for the application's framework.",
+    "Keep external dependencies out of liveness and set timeouts in dependency clients.",
+    "Protect diagnostics and keep privileged results out of shared caches."
+  ]
+}

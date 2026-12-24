@@ -41,3 +41,5 @@ nosetests.xml
 .pytest_cache/
 .ruff_cache/
 coverage.xml
+
+/site/

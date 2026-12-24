@@ -1,6 +1,6 @@
 # API reference
 
-[Getting started](index.md) · [Web examples](../README.md#web-integrations) · [Operations](operations.md)
+[Getting started](index.md) · [Web examples](examples.md) · [Operations](operations.md)
 
 ## Standalone runner
 
@@ -19,7 +19,7 @@ value. Function names identify checks in reports, caches and metrics.
 
 Snapshots contain `status`, `timestamp`, `summary`, `failed_checks` and
 `results`. Failures appear first. The summary adds the durations of individual
-checks, including cached results. See the [JSON example](../README.md#json-api).
+checks, including cached results. See the [JSON example](https://github.com/wangsha/python-healthcheck#json-api).
 
 ### Constructor options
 
@@ -61,10 +61,10 @@ Flask and Django use synchronous checks.
 | `application` | Callback returning a mapping of public application metadata. |
 | `version_source` | File or directory for version discovery. |
 | `nonce` | Per-request nonce callback for inline scripts and styles. |
-| `subdomain` | Restrict routing to a [specific hostname](../README.md#subdomains). |
+| `subdomain` | Restrict routing to a [specific hostname](https://github.com/wangsha/python-healthcheck#subdomains). |
 
-See [password protection](../README.md#protect-check-output) for HTTP Basic
-credentials and [environment diagnostics](../README.md#environment-diagnostics)
+See [password protection](https://github.com/wangsha/python-healthcheck#protect-check-output) for HTTP Basic
+credentials and [environment diagnostics](https://github.com/wangsha/python-healthcheck#environment-diagnostics)
 for the separate Flask `EnvironmentDump` helper.
 
 ## Deployment probes

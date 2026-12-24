@@ -1,0 +1,4 @@
+interface:
+  display_name: "Python Health Checks"
+  short_description: "Build and test Python health checks and probes"
+  default_prompt: "Use $python-healthcheck to add health checks and verify failure behavior in this service."

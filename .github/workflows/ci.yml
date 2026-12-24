@@ -26,6 +26,9 @@ jobs:
       - run: uv sync --no-build --locked --no-dev --group test --extra all --no-editable
       # Import the installed package so a missing dashboard template fails CI.
       - run: uv run --no-build --no-sync python -I -m pytest --import-mode=importlib
+      - name: Check skill examples against the installed package
+        if: matrix.python == '3.14'
+        run: uv run --no-build --no-sync python scripts/check_examples.py
       - name: Test FastAPI and Django without Flask or Werkzeug
         if: matrix.python == '3.14'
         run: |
