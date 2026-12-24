@@ -1,5 +1,13 @@
 # Healthcheck Changelog
 
+## [1.4.4](https://github.com/wangsha/python-healthcheck/compare/v1.4.3...v1.4.4) (2026-12-24)
+
+
+### Bug Fixes
+
+* enforce read-only methods and same-origin browser requests in the Flask demo ([cfe1f75](https://github.com/wangsha/python-healthcheck/commit/cfe1f75507bee2a0134c7e50e4fc966db3aaccc5))
+* harden demo, dashboard and CI workflows and add SonarQube quality gate badge ([e8c405c](https://github.com/wangsha/python-healthcheck/commit/e8c405c1defb20b13543e8e49421cc10b59c0e5a))
+
 ## [1.4.3](https://github.com/wangsha/python-healthcheck/compare/v1.4.2...v1.4.3) (2026-12-24)
 
 
