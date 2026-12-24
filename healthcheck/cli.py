@@ -45,10 +45,14 @@ def create_demo(password=None):
 
     app = Flask(__name__)
 
-    # The demo is read-only. Block cross-site requests to the local dashboard.
+    # Keep the entire demo read-only, even if a route later accepts writes.
     @app.before_request
-    def reject_cross_site_requests():
-        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+    def protect_demo():
+        if request.method not in {"GET", "HEAD", "OPTIONS"}:
+            abort(405, valid_methods=["GET", "HEAD", "OPTIONS"])
+        if request.headers.get("Sec-Fetch-Site") in {"cross-site", "same-site"}:
+            abort(403)
+        if request.origin is not None and request.origin != request.host_url.rstrip("/"):
             abort(403)
 
     @app.get("/")

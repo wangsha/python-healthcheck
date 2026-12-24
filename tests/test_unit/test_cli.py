@@ -34,6 +34,30 @@ def test_demo_server(monkeypatch, capsys):
     assert healthy.json["summary"]["passed"] == 3
 
 
+def test_demo_blocks_writes_even_on_a_registered_route():
+    app = cli.create_demo()
+
+    @app.post("/write")
+    def write():
+        pytest.fail("the demo must reject writes before calling the handler")
+
+    client = app.test_client()
+    for method in ("POST", "PUT", "PATCH", "DELETE"):
+        response = client.open("/write", method=method)
+        assert response.status_code == 405
+        assert set(response.allow) == {"GET", "HEAD", "OPTIONS"}
+
+
+def test_demo_browser_origins():
+    client = cli.create_demo().test_client()
+    for origin in ("null", "https://example.org", "http://localhost:9000"):
+        assert client.get("/", headers={"Origin": origin}).status_code == 403
+    assert client.get("/", headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert client.get("/", headers={"Origin": "http://localhost"}).status_code == 302
+    assert client.head("/", headers={"Sec-Fetch-Site": "none"}).status_code == 302
+    assert client.options("/").status_code == 200
+
+
 def test_demo_bootstrap(monkeypatch, capsys):
     monkeypatch.setattr(cli, "find_spec", lambda name: None)
     monkeypatch.setattr(cli.shutil, "which", lambda name: None)
