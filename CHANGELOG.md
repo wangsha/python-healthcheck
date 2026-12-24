@@ -1,5 +1,20 @@
 # Healthcheck Changelog
 
+## [1.4.5](https://github.com/wangsha/python-healthcheck/compare/v1.4.4...v1.4.5) (2026-12-24)
+
+### Dashboard and packaging
+
+* The health dashboard now uses system fonts for labels and monospaced output.
+* PyPI now links to the [Docs7 guides](https://wangsha-python-healthcheck.docs7.io/) from both Homepage and Documentation.
+* Source builds now support `uv_build>=0.12.0,<0.15`. Runtime dependencies and the Python API are unchanged.
+
+### Documentation
+
+* Browse the current guides in ten languages and access archived guides for v1.4.0 through v1.4.4. Switching languages keeps the current guide open.
+* [Simulate a database or cache outage](https://wangsha-python-healthcheck.docs7.io/demo) to compare liveness, readiness and diagnostic responses. The embedded dashboard shows failure and recovery snapshots.
+* The docs follow system appearance on page load and Safari page restore while respecting manual theme choices.
+* Use the [coding agent guide](https://wangsha-python-healthcheck.docs7.io/agents) and runnable examples to add health checks to an existing service.
+
 ## [1.4.4](https://github.com/wangsha/python-healthcheck/compare/v1.4.3...v1.4.4) (2026-12-24)
 
 
