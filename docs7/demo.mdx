@@ -1,0 +1,32 @@
+---
+title: "Probe simulator"
+description: "Simulate an outage and explore the service dashboard without installing Python."
+---
+
+An orders service needs its database to accept traffic. Its optional cache
+can fail without interrupting orders. Change a dependency to see the responses
+a running instance would return. This simulation runs entirely in your browser.
+
+[Open the probe simulator](https://wangsha.github.io/python-healthcheck/demo/)
+
+The diagnostic endpoint checks both dependencies with caching disabled.
+Readiness checks only the database. The liveness endpoint responds whenever
+the process can serve HTTP. Kubernetes applies its own failure thresholds
+before changing traffic or restarting the container.
+
+## Explore the dashboard
+
+[Open the live dashboard](https://wangsha.github.io/python-healthcheck/dashboard/). Switch between simulated outage and recovery snapshots, filter checks and expand the raw JSON. The site generates both snapshots at build time.
+
+## Run the local dashboard
+
+```sh
+uvx python-healthcheck demo
+```
+
+Open [the local dashboard](http://127.0.0.1:8080/healthcheck) and use the
+password printed in your terminal. This separate demo simulates a payment
+timeout and intentionally returns HTTP 500. Compare with the
+[healthy response](http://127.0.0.1:8080/healthy).
+
+![Dashboard showing the failed payment check](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)

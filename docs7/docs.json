@@ -1,0 +1,24 @@
+{
+  "$schema": "https://context7.com/schema/docs7.json",
+  "name": "python-healthcheck",
+  "theme": "mint",
+  "description": "Build and operate health checks for Python services, workers and Kubernetes workloads.",
+  "colors": {
+    "primary": "#08785F",
+    "light": "#49D18E",
+    "dark": "#075B49"
+  },
+  "navbar": {
+    "links": [
+      {"label": "Live dashboard", "href": "https://wangsha.github.io/python-healthcheck/dashboard/"},
+      {"label": "GitHub", "href": "https://github.com/wangsha/python-healthcheck"}
+    ]
+  },
+  "navigation": {
+    "groups": [
+      {"group": "Get started", "pages": ["index", "demo", "examples"]},
+      {"group": "Run in production", "pages": ["best-practices", "operations"]},
+      {"group": "Reference", "pages": ["api", "agents", "maintainers"]}
+    ]
+  }
+}

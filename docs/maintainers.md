@@ -106,3 +106,14 @@ checks the two copies of `llms.txt` and builds on pull requests. Only a push
 to main or a manual run on main can publish. Keep the public guide and skill
 examples aligned with the published Python API. The repository-level
 `context7.json` selects documentation for indexing.
+
+## Docs7 mirror
+
+Edit the Markdown files in `docs/`, then run `python scripts/generate_docs7.py`
+and commit the updated `docs7/*.mdx` files with the source changes. For new
+pages, add a description in the generator and a navigation entry in
+`docs7/docs.json`. Run `python scripts/generate_docs7.py --check` to verify
+the mirror before pushing.
+
+Docs7 builds `docs7/` from `main`. GitHub Pages continues to serve the
+MkDocs site, interactive dashboard, probe simulator and screenshots.
