@@ -6,6 +6,7 @@
   <a href="https://pypi.org/project/python-healthcheck/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/python-healthcheck"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB">
   <img alt="Async support" src="https://img.shields.io/badge/async-supported-00796B">
+  <a href="https://context7.com/wangsha/python-healthcheck"><img alt="Context7 docs" src="https://img.shields.io/badge/Context7-docs-00875A"></a>
   <a href="https://app.codecov.io/gh/wangsha/python-healthcheck"><img alt="Codecov coverage" src="https://codecov.io/gh/wangsha/python-healthcheck/branch/main/graph/badge.svg"></a>
   <a href="https://sonarcloud.io/dashboard?id=wangsha_python-healthcheck"><img alt="SonarQube Quality Gate" src="https://sonarcloud.io/api/project_badges/measure?project=wangsha_python-healthcheck&amp;metric=alert_status"></a>
   <a href="https://github.com/wangsha/python-healthcheck/actions/workflows/fossa.yml"><img alt="FOSSA license scan" src="https://img.shields.io/github/actions/workflow/status/wangsha/python-healthcheck/fossa.yml?branch=main&amp;label=FOSSA"></a>
