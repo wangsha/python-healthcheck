@@ -235,26 +235,8 @@ continuation. Thank you to Frank and everyone who contributed to the original pr
 
 ## Contributors
 
-<!-- ALL-CONTRIBUTORS-LIST:START -->
-<!-- prettier-ignore-start -->
-<!-- markdownlint-disable -->
-<table>
-  <tbody>
-    <tr>
-      <td align="center" valign="top" width="150px"><a href="https://github.com/frankstratton"><img src="https://avatars.githubusercontent.com/u/293509?v=4&size=72" width="72px" height="72px" alt="Frank Stratton"/><br /><sub><b>Frank&nbsp;Stratton</b></sub></a><br /><a href="https://github.com/wangsha/python-healthcheck/commits?author=frankstratton" title="Code">💻</a>&nbsp;<a href="https://github.com/wangsha/python-healthcheck/commits?author=frankstratton" title="Documentation">📖</a></td>
-      <td align="center" valign="top" width="150px"><a href="https://github.com/wangsha"><img src="https://avatars.githubusercontent.com/u/221029?v=4&size=72" width="72px" height="72px" alt="Sha"/><br /><sub><b>Sha</b></sub></a><br /><a href="#maintenance-wangsha" title="Maintenance">🚧</a>&nbsp;<a href="https://github.com/wangsha/python-healthcheck/commits?author=wangsha" title="Code">💻</a>&nbsp;<a href="https://github.com/wangsha/python-healthcheck/commits?author=wangsha" title="Documentation">📖</a>&nbsp;<a href="https://github.com/wangsha/python-healthcheck/commits?author=wangsha" title="Tests">⚠️</a></td>
-    </tr>
-  </tbody>
-</table>
-
-<!-- markdownlint-restore -->
-<!-- prettier-ignore-end -->
-
-<!-- ALL-CONTRIBUTORS-LIST:END -->
-
-We recognize code, testing, documentation and project maintenance through
-[All Contributors](https://allcontributors.org/). See the [maintainer guide](https://wangsha-python-healthcheck.docs7.io/maintainers)
-to add a contributor.
+- [Frank Stratton (@frankstratton)](https://github.com/frankstratton) — original author, code, documentation
+- [Sha (@wangsha)](https://github.com/wangsha) — maintainer, code, documentation, tests
 
 ## License
 
