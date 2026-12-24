@@ -2,6 +2,9 @@
   "$schema": "https://context7.com/schema/docs7.json",
   "name": "python-healthcheck",
   "theme": "mint",
+  "appearance": {
+    "default": "system"
+  },
   "description": "Build and operate health checks for Python services, workers and Kubernetes workloads.",
   "colors": {
     "primary": "#08785F",
