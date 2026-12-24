@@ -97,3 +97,16 @@ Pass instances in `observers`. See [Metrics and traces](/operations#metrics-and-
 `healthcheck.redis.RedisCache(client, *, prefix)` accepts a synchronous
 redis-py client and a required key prefix. Pass the instance as `cache_handler`.
 See [Shared Redis cache](/operations#shared-redis-cache).
+
+## Built-in checks
+
+`healthcheck.checks` provides stdlib-only check factories with zero extra
+dependencies:
+
+- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, timeout=10.0, follow_redirects=True, verify_tls=True, max_bytes=1_048_576)`
+  — checks an `http://` or `https://` endpoint for reachability, expected HTTP status
+  code(s), required `keyword`, and/or forbidden `keyword_absent`. Request headers are
+  never included in check output, and body reads are capped at `max_bytes`.
+- `tls_certificate_check(host, port=443, *, name=None, min_days_remaining=14, timeout=5.0)`
+  — verifies TLS certificate validity, hostname match, and days remaining until expiry.
+  Pair with `critical=False` on `add_check()` for early `degraded` expiry warnings.
