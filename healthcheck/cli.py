@@ -2,14 +2,13 @@
 
 import argparse
 import os
+import secrets
 import shutil
 import time
 from importlib.metadata import version
 from importlib.util import find_spec
 
 from . import HealthCheck
-
-DEMO_PASSWORD = "demo123"
 
 
 def application():
@@ -41,10 +40,16 @@ def healthy_gateway_check():
     return True, "Gateway reachable"
 
 
-def create_demo():
-    from flask import Flask, redirect
+def create_demo(password=None):
+    from flask import Flask, abort, redirect, request
 
     app = Flask(__name__)
+
+    # The demo is read-only. Block cross-site requests to the local dashboard.
+    @app.before_request
+    def reject_cross_site_requests():
+        if request.headers.get("Sec-Fetch-Site") == "cross-site":
+            abort(403)
 
     @app.get("/")
     def index():
@@ -55,7 +60,7 @@ def create_demo():
         "/healthcheck",
         application=application,
         checkers=[postgres_check, redis_cache_check, payment_gateway_check],
-        details_password=DEMO_PASSWORD,
+        details_password=password or secrets.token_urlsafe(16),
         log_on_failure=False,
     )
     HealthCheck(
@@ -102,9 +107,10 @@ def main(argv=None):
             ],
         )
 
-    app = create_demo()
+    password = secrets.token_urlsafe(16)
+    app = create_demo(password)
     url = f"http://127.0.0.1:{port}"
     print(f"Simulated failure (HTTP 500)  {url}/healthcheck")
-    print(f"Demo password                 {DEMO_PASSWORD}")
+    print(f"Demo password                 {password}")
     print(f"All checks passing (HTTP 200) {url}/healthy")
     app.run(host="127.0.0.1", port=port, debug=False, use_reloader=False, load_dotenv=False)

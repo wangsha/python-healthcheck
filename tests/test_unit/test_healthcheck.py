@@ -136,6 +136,9 @@ class BasicHealthCheckTest(unittest.TestCase):
         self.assertIn(b'title="fail_check">Fail</span>', html.data)
         self.assertEqual(self.client.get(self.path).json["failed_checks"], ["fail_check"])
         self.assertIn(b"Raw JSON", html.data)
+        raw = html.data.split(b"Raw JSON", 1)[1].split(b"</pre>", 1)[0]
+        self.assertIn(b'<span class="text">', raw)
+        self.assertIn(b"&lt;script&gt;bad()&lt;/script&gt;", raw)
         self.assertEqual(
             self.client.get(self.path, headers={"Accept": "*/*"}).mimetype, "application/json"
         )

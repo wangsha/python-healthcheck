@@ -2,7 +2,6 @@
 
 import re
 from functools import lru_cache
-from html import escape
 
 from jinja2 import Environment, PackageLoader
 
@@ -52,7 +51,11 @@ def _metadata_rows(application):
 
 
 def _highlight(data):
-    def highlight(match):
+    text = current_web().dumps(data, sort_keys=False, indent=4)
+    start = 0
+    for match in _JSON_TOKEN.finditer(text):
+        yield None, text[start : match.start()]
+        start = match.end()
         value = match.group()
         kind = match.lastgroup
         if kind != "key":
@@ -60,9 +63,8 @@ def _highlight(data):
                 kind = "failure"
             elif value in ('"success"', "true"):
                 kind = "success"
-        return f'<span class="{kind}">{escape(value, quote=False)}</span>'
-
-    return _JSON_TOKEN.sub(highlight, current_web().dumps(data, sort_keys=False, indent=4))
+        yield kind, value
+    yield None, text[start:]
 
 
 @lru_cache(maxsize=32)

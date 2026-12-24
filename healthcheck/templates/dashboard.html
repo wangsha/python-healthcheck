@@ -283,7 +283,9 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     </dl>
   </details>
   {% endif %}
-  <details class="raw" data-section="json"><summary><span class="number">{ }</span> Raw JSON {{ arrow() }}</summary><pre>{{ highlighted_json|safe }}</pre></details>
+  <details class="raw" data-section="json"><summary><span class="number">{ }</span> Raw JSON {{ arrow() }}</summary><pre>{%- for kind, value in highlighted_json -%}
+    {%- if kind -%}<span class="{{ kind }}">{{ value }}</span>{%- else -%}{{ value }}{%- endif -%}
+  {%- endfor -%}</pre></details>
 </main>
 <script{% if nonce %} nonce="{{ nonce }}"{% endif %}>
 (() => {

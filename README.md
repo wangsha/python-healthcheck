@@ -7,6 +7,7 @@
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB">
   <img alt="Async support" src="https://img.shields.io/badge/async-supported-00796B">
   <a href="https://app.codecov.io/gh/wangsha/python-healthcheck"><img alt="Codecov coverage" src="https://codecov.io/gh/wangsha/python-healthcheck/branch/main/graph/badge.svg"></a>
+  <a href="https://sonarcloud.io/dashboard?id=wangsha_python-healthcheck"><img alt="SonarQube Quality Gate" src="https://sonarcloud.io/api/project_badges/measure?project=wangsha_python-healthcheck&amp;metric=alert_status"></a>
   <a href="https://github.com/wangsha/python-healthcheck/actions/workflows/fossa.yml"><img alt="FOSSA license scan" src="https://img.shields.io/github/actions/workflow/status/wangsha/python-healthcheck/fossa.yml?branch=main&amp;label=FOSSA"></a>
   <a href="LICENSE.txt"><img alt="License MIT" src="https://img.shields.io/badge/license-MIT-brightgreen.svg"></a>
 </p>
@@ -47,8 +48,8 @@ uvx python-healthcheck demo
 
 From a checkout, run `uv run demo.py` in the project root.
 
-Open [the dashboard](http://127.0.0.1:8080/healthcheck) and enter `demo123`
-to reveal the simulated payment gateway timeout. HTTP 500 is intentional.
+Open [the dashboard](http://127.0.0.1:8080/healthcheck) and enter the password
+printed by the demo to reveal the simulated payment gateway timeout. HTTP 500 is intentional.
 Compare it with [the healthy dashboard](http://127.0.0.1:8080/healthy),
 which returns HTTP 200 with all three checks passing.
 
