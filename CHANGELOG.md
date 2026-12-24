@@ -1,5 +1,12 @@
 # Healthcheck Changelog
 
+## [1.5.0](https://github.com/wangsha/python-healthcheck/compare/v1.4.5...v1.5.0) (2026-12-24)
+
+
+### Features
+
+* add timeouts, parallel execution, degraded checks, and failure thresholds ([#9](https://github.com/wangsha/python-healthcheck/issues/9)) ([f14f743](https://github.com/wangsha/python-healthcheck/commit/f14f743eba5d309ffe156e4960cddd2125798fa1))
+
 ## [1.4.5](https://github.com/wangsha/python-healthcheck/compare/v1.4.4...v1.4.5) (2026-12-24)
 
 ### Dashboard and packaging
