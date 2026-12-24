@@ -10,7 +10,7 @@
   },
   "navbar": {
     "links": [
-      {"label": "Live dashboard", "href": "https://wangsha.github.io/python-healthcheck/dashboard/"},
+      {"label": "Live dashboard", "href": "/demo#explore-the-dashboard"},
       {"label": "GitHub", "href": "https://github.com/wangsha/python-healthcheck"}
     ]
   },

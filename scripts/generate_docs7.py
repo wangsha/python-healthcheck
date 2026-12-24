@@ -21,6 +21,13 @@ DESCRIPTIONS = {
 }
 
 
+def embed(title, path, height):
+    return (
+        f'<iframe title="{title}" src="{PAGES}{path}" width="100%" height="{height}" '
+        'loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>'
+    )
+
+
 def convert(slug):
     heading, body = (SOURCE / f"{slug}.md").read_text(encoding="utf-8").split("\n", 1)
     title = heading.removeprefix("# ")
@@ -30,7 +37,18 @@ def convert(slug):
         # Docs7 renders MDX. Keep the browser-only JavaScript on GitHub Pages.
         start = body.index('<div class="probe-lab">')
         end = body.index("</script>", start) + len("</script>")
-        body = body[:start] + f"[Open the probe simulator]({PAGES}demo/)" + body[end:]
+        title = "Interactive demos"
+        probe = embed("Kubernetes probe simulator", "embeds/probes.html", 365)
+        dashboard = embed("Service health dashboard", "embeds/dashboard.html", 840)
+        body = (
+            body[:start] + probe + f"\n\n[Open the probe simulator]({PAGES}demo/)" + body[end:]
+        )
+        body = body.replace(
+            "## Run the local dashboard", dashboard + "\n\n## Run the local dashboard"
+        )
+        body = body.split("![Dashboard showing", 1)[0].rstrip() + "\n"
+    if slug == "index":
+        body = body.replace(f"]({PAGES}dashboard/)", "](/demo#explore-the-dashboard)")
 
     lines = [
         "---",
