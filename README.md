@@ -561,7 +561,7 @@ the runtime extras installed by library users.
 | `dev` (default) | Tests and linting |
 | `test` | pytest, coverage, HTTP clients and test backends |
 | `lint` | Ruff alone |
-| `tooling` | pre-commit and Ruff |
+| `tooling` | pre-commit and Ruff (Python 3.11+ only) |
 
 For a complete contributor setup, include the optional hooks and all runtime extras.
 

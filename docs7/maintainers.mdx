@@ -50,6 +50,9 @@ Verify the GitHub release and PyPI artifacts before announcing a release.
 
 ## Local checks
 
+The optional `tooling` group requires Python 3.11 or newer. On Python 3.10,
+omit `--group tooling` to run the tests without installing pre-commit.
+
 ```sh
 uv sync --locked --extra all --group tooling
 uv run --no-sync python -m pytest --cov --cov-report=term-missing
