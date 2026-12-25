@@ -653,3 +653,115 @@ def smtp_check(
 
     check.__name__ = check_name
     return check
+
+
+_CHECK_FACTORIES = {
+    "http": http_check,
+    "tls": tls_certificate_check,
+    "tcp": tcp_check,
+    "udp": udp_check,
+    "dns": dns_check,
+    "disk": disk_space_check,
+    "event_loop": event_loop_lag_check,
+    "file": file_freshness_check,
+    "memory": memory_check,
+    "domain": domain_expiry_check,
+    "smtp": smtp_check,
+}
+
+_RUNNER_KEYS = {"critical", "failure_threshold", "tags"}
+
+
+def _read_config(path: Path):
+    text = path.read_text(encoding="utf-8")
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        return json.loads(text)
+    if suffix == ".toml":
+        from .version import tomllib
+
+        return tomllib.loads(text)
+    raise ValueError("Config file must have a .toml or .json extension")
+
+
+def load_checks(path: str | os.PathLike[str], *, runner=None):
+    """Build checks from a TOML or JSON config file and optionally register them."""
+    config = _read_config(Path(path))
+    entries = config.get("checks") if isinstance(config, Mapping) else None
+    if not isinstance(entries, list):
+        raise ValueError("Config must contain a 'checks' list")
+
+    built = []
+    for entry in entries:
+        if not isinstance(entry, Mapping) or "type" not in entry:
+            raise ValueError("Each check entry must be a mapping with a 'type' field")
+        kind = entry["type"]
+        factory = _CHECK_FACTORIES.get(kind)
+        if factory is None:
+            raise ValueError(f"Unknown check type {kind!r}")
+        runner_opts = {k: entry[k] for k in _RUNNER_KEYS if k in entry}
+        check_opts = {k: v for k, v in entry.items() if k != "type" and k not in _RUNNER_KEYS}
+        if kind == "udp":
+            for field in ("payload", "expected_response"):
+                if isinstance(check_opts.get(field), str):
+                    check_opts[field] = check_opts[field].encode("utf-8")
+        check = factory(**check_opts)
+        if runner is not None:
+            runner.add_check(check, **runner_opts)
+        built.append(check)
+    return built
+
+
+def import_cloudflare_zones(
+    api_token: str,
+    *,
+    include_http: bool = True,
+    include_tls: bool = True,
+    min_days_remaining: float = 14,
+    timeout: float = 10.0,
+    api_base_url: str = "https://api.cloudflare.com/client/v4",
+):
+    """Import active Cloudflare DNS zones as HTTP and/or TLS health checks."""
+    if not isinstance(api_token, str) or not api_token.strip():
+        raise ValueError("api_token must be a nonempty string")
+    if not include_http and not include_tls:
+        raise ValueError("Enable at least one of include_http or include_tls")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    parsed_api = urllib.parse.urlsplit(api_base_url)
+    if parsed_api.scheme not in {"http", "https"} or not parsed_api.hostname:
+        raise ValueError("api_base_url must use http or https with a valid hostname")
+
+    zones = []
+    page = 1
+    while True:
+        url = f"{api_base_url.rstrip('/')}/zones?status=active&per_page=50&page={page}"
+        req = urllib.request.Request(
+            url,
+            headers={
+                "Authorization": f"Bearer {api_token}",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(
+            req, timeout=timeout_s, context=ssl.create_default_context()
+        ) as response:
+            data = json.loads(response.read(4_194_304).decode("utf-8", errors="replace"))
+        if not data.get("success"):
+            raise RuntimeError("Cloudflare API returned an error response")
+        zones.extend(zone["name"] for zone in data.get("result", []) if zone.get("name"))
+        total_pages = data.get("result_info", {}).get("total_pages", 1)
+        if page >= total_pages:
+            break
+        page += 1
+
+    checks = []
+    for zone in zones:
+        if include_http:
+            checks.append(http_check(f"https://{zone}", timeout=timeout_s))
+        if include_tls:
+            checks.append(
+                tls_certificate_check(
+                    zone, min_days_remaining=min_days_remaining, timeout=timeout_s
+                )
+            )
+    return checks

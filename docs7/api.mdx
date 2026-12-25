@@ -14,6 +14,8 @@ value. Function names identify checks in reports, caches and metrics.
 | Method | Result |
 | --- | --- |
 | `add_check(func, *, timeout=None, critical=True, failure_threshold=None, tags=())` | Register a check in execution order with optional timeout, criticality, failure threshold and tags. |
+| `add_checks(funcs, *, timeout=None, critical=True, failure_threshold=None, tags=())` | Register multiple checks sharing the same runner options. |
+| `load_checks(path)` | Load declarative checks from a `.toml` or `.json` file and register them on the runner. |
 | `run(*, tags=None)` | Return a snapshot of synchronous checks (optionally filtered by tag), using the cache when enabled. |
 | `await run_async(*, tags=None)` | Return the same snapshot for async or mixed checks. Synchronous checks run in worker threads. |
 | `run_check(checker)` | Execute one synchronous check and return its raw result. |
@@ -133,5 +135,9 @@ dependencies:
   — verifies domain expiration via RDAP over HTTPS.
 - `smtp_check(host, port=587, *, use_tls=True, timeout=5.0, name=None)`
   — verifies SMTP connectivity with `smtplib` `NOOP` and optional STARTTLS.
+- `load_checks(path, *, runner=None)`
+  — builds checks from a `.toml` or `.json` file (see `skills/python-healthcheck/examples/checks.toml`).
+- `import_cloudflare_zones(api_token, *, include_http=True, include_tls=True, min_days_remaining=14, timeout=10.0)`
+  — imports active Cloudflare DNS zones as HTTP and/or TLS checks using a read-only API token.
 
-Run one-shot checks from the CLI with `python-healthcheck check https://example.com --keyword ok --tls-days 14`.
+Run one-shot checks from the CLI with `python-healthcheck check https://example.com --keyword ok --tls-days 14` or `python-healthcheck check --config checks.toml`.

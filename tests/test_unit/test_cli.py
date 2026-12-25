@@ -131,3 +131,17 @@ def test_cli_check_subcommand(monkeypatch, capsys):
         cli.main(["check"])
     with pytest.raises(SystemExit):
         cli.main(["check", "--tcp", "invalid"])
+
+
+def test_cli_check_config_file(tmp_path, capsys):
+    import json
+
+    cfg = tmp_path / "checks.toml"
+    cfg.write_text(
+        '[[checks]]\ntype = "disk"\nname = "root_disk"\npath = "."\nmin_free_percent = 0\n'
+    )
+    rc = cli.main(["check", "--config", str(cfg)])
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "success"
+    assert report["results"][0]["checker"] == "root_disk"

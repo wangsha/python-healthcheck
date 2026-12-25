@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -27,6 +28,8 @@ from healthcheck.checks import (
     file_freshness_check,
     heartbeat_check,
     http_check,
+    import_cloudflare_zones,
+    load_checks,
     memory_check,
     smtp_check,
     tcp_check,
@@ -639,3 +642,113 @@ def test_smtp_check(monkeypatch):
     passed, output = smtp_check("smtp.example.com")()
     assert passed is False
     assert "error" in output
+
+
+def test_load_checks_toml_json_and_add_checks(tmp_path):
+    # Load the repository's complete example checks.toml
+    example_toml = (
+        Path(__file__).resolve().parents[2]
+        / "skills"
+        / "python-healthcheck"
+        / "examples"
+        / "checks.toml"
+    )
+    runner = CheckRunner()
+    loaded = runner.load_checks(example_toml)
+    assert len(loaded) == 15
+    assert [c.__name__ for c in runner.checkers[:3]] == [
+        "homepage_keyword_exists",
+        "homepage_no_maintenance",
+        "status_page_sla",
+    ]
+
+    # JSON config + standalone load_checks without runner
+    json_cfg = tmp_path / "checks.json"
+    json_cfg.write_text(
+        json.dumps(
+            {
+                "checks": [
+                    {"type": "disk", "name": "local_disk", "path": "."},
+                    {"type": "memory", "name": "local_mem", "max_rss_mb": 4096},
+                ]
+            }
+        )
+    )
+    standalone = load_checks(json_cfg)
+    assert [c.__name__ for c in standalone] == ["local_disk", "local_mem"]
+
+    # Bulk add_checks with shared runner options
+    bulk_runner = CheckRunner(cache=False)
+    bulk_runner.add_checks(standalone, critical=False, tags=["system"])
+    assert len(bulk_runner.run(tags="system")["results"]) == 2
+
+    # Error cases
+    bad_ext = tmp_path / "checks.yaml"
+    bad_ext.write_text("checks: []")
+    with pytest.raises(ValueError, match="toml or .json"):
+        load_checks(bad_ext)
+
+    bad_root = tmp_path / "bad_root.json"
+    bad_root.write_text(json.dumps({"not_checks": []}))
+    with pytest.raises(ValueError, match="checks"):
+        load_checks(bad_root)
+
+    missing_type = tmp_path / "missing_type.json"
+    missing_type.write_text(json.dumps({"checks": [{}]}))
+    with pytest.raises(ValueError, match="type"):
+        load_checks(missing_type)
+
+    unknown_type = tmp_path / "unknown.json"
+    unknown_type.write_text(json.dumps({"checks": [{"type": "bogus"}]}))
+    with pytest.raises(ValueError, match="Unknown check type"):
+        load_checks(unknown_type)
+
+
+def test_import_cloudflare_zones(monkeypatch):
+    with pytest.raises(ValueError):
+        import_cloudflare_zones(" ")
+    with pytest.raises(ValueError):
+        import_cloudflare_zones("tok", include_http=False, include_tls=False)
+    with pytest.raises(ValueError):
+        import_cloudflare_zones("tok", api_base_url="ftp://api.cloudflare.com")
+
+    pages = [
+        {
+            "success": True,
+            "result": [{"name": "example.com"}],
+            "result_info": {"page": 1, "total_pages": 2},
+        },
+        {
+            "success": True,
+            "result": [{"name": "example.org"}],
+            "result_info": {"page": 2, "total_pages": 2},
+        },
+    ]
+    seen_urls = []
+
+    def fake_urlopen(req, timeout, context):
+        seen_urls.append(req.full_url)
+        assert req.get_header("Authorization") == "Bearer secret-cf-token"
+        idx = len(seen_urls) - 1
+        return _FakeResponse(200, json.dumps(pages[idx]).encode())
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_urlopen)
+    checks = import_cloudflare_zones("secret-cf-token")
+    assert [c.__name__ for c in checks] == [
+        "http_example_com",
+        "tls_example_com",
+        "http_example_org",
+        "tls_example_org",
+    ]
+    assert len(seen_urls) == 2
+
+    # Cloudflare API error
+    monkeypatch.setattr(
+        urllib.request,
+        "urlopen",
+        lambda req, timeout, context: _FakeResponse(
+            200, json.dumps({"success": False}).encode()
+        ),
+    )
+    with pytest.raises(RuntimeError, match="Cloudflare API"):
+        import_cloudflare_zones("secret-cf-token")

@@ -11,7 +11,7 @@ from importlib.metadata import version
 from importlib.util import find_spec
 
 from . import CheckRunner, HealthCheck
-from .checks import dns_check, http_check, tcp_check, tls_certificate_check
+from .checks import dns_check, http_check, load_checks, tcp_check, tls_certificate_check
 
 
 def application():
@@ -81,9 +81,11 @@ def create_demo(password=None):
 
 
 def _run_cli_check(args, parser):
-    checkers = []
+    runner = CheckRunner(cache=False, parallel=True, log_on_failure=False)
+    if args.config:
+        load_checks(args.config, runner=runner)
     if args.url:
-        checkers.append(
+        runner.add_check(
             http_check(
                 args.url,
                 expected_status=args.expected_status,
@@ -94,7 +96,7 @@ def _run_cli_check(args, parser):
         )
         parsed = urllib.parse.urlsplit(args.url)
         if args.tls_days is not None and parsed.scheme == "https":
-            checkers.append(
+            runner.add_check(
                 tls_certificate_check(
                     parsed.hostname,
                     parsed.port or 443,
@@ -106,15 +108,13 @@ def _run_cli_check(args, parser):
         host, sep, raw_port = args.tcp.rpartition(":")
         if not sep or not raw_port.isdigit():
             parser.error("--tcp must be in host:port format")
-        checkers.append(tcp_check(host, int(raw_port), timeout=args.timeout))
+        runner.add_check(tcp_check(host, int(raw_port), timeout=args.timeout))
     if args.dns:
-        checkers.append(dns_check(args.dns))
-    if not checkers:
-        parser.error("provide a URL, --tcp, or --dns target")
+        runner.add_check(dns_check(args.dns))
+    if not runner.checkers:
+        parser.error("provide a URL, --config, --tcp, or --dns target")
 
-    report = CheckRunner(
-        checkers=checkers, cache=False, parallel=True, log_on_failure=False
-    ).run()
+    report = runner.run()
     print(json.dumps(report, indent=2))
     return 1 if report["failed_checks"] else 0
 
@@ -127,6 +127,7 @@ def main(argv=None):
 
     check_cmd = commands.add_parser("check", help="Run one-shot HTTP, TLS, TCP, or DNS checks")
     check_cmd.add_argument("url", nargs="?", help="HTTP(S) URL to check")
+    check_cmd.add_argument("--config", help="Path to a TOML or JSON checks config file")
     check_cmd.add_argument(
         "--expected-status", type=int, default=200, help="Expected HTTP status"
     )

@@ -226,6 +226,25 @@ class CheckRunner:
         self.checkers.append(func)
         self._options[func.__name__] = options
 
+    def add_checks(
+        self, funcs, *, timeout=None, critical=True, failure_threshold=None, tags=()
+    ):
+        """Register multiple checks sharing the same runner options."""
+        for func in funcs:
+            self.add_check(
+                func,
+                timeout=timeout,
+                critical=critical,
+                failure_threshold=failure_threshold,
+                tags=tags,
+            )
+
+    def load_checks(self, path):
+        """Load declarative checks from a TOML or JSON file and register them."""
+        from .checks import load_checks
+
+        return load_checks(path, runner=self)
+
     def _options_for(self, checker):
         return self._options.get(checker.__name__, _CheckOptions())
 
