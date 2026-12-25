@@ -1,15 +1,20 @@
 """Built-in, stdlib-only HTTP, API, TLS, TCP, UDP, and DNS health check factories."""
 
+import asyncio
 import json
+import os
 import re
+import shutil
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
+from pathlib import Path
 
 
 def _slug(value):
@@ -383,6 +388,138 @@ def dns_check(
         if expected_ips is not None and not expected_ips.issubset(addresses):
             missing = sorted(expected_ips - set(addresses))
             result["reason"] = f"Expected DNS address(es) missing: {', '.join(missing)}"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def disk_space_check(
+    path: str | os.PathLike[str] = ".",
+    *,
+    min_free_percent: float = 10.0,
+    min_free_bytes: int | None = None,
+    name: str | None = None,
+):
+    """Create a disk space health check using shutil.disk_usage."""
+    if (
+        isinstance(min_free_percent, bool)
+        or not isinstance(min_free_percent, (int, float))
+        or not (0 <= min_free_percent <= 100)
+    ):
+        raise ValueError("min_free_percent must be between 0 and 100")
+    if min_free_bytes is not None and (
+        isinstance(min_free_bytes, bool)
+        or not isinstance(min_free_bytes, int)
+        or min_free_bytes < 0
+    ):
+        raise ValueError("min_free_bytes must be a non-negative integer")
+    target = os.fspath(path)
+    check_name = _validate_name(name, f"disk_{_slug(target)}")
+
+    def check():
+        try:
+            usage = shutil.disk_usage(target)
+        except OSError as exc:
+            return False, {"path": target, "error": str(exc)}
+        free_percent = round(100 * usage.free / usage.total, 2)
+        result = {
+            "path": target,
+            "free_percent": free_percent,
+            "free_bytes": usage.free,
+            "total_bytes": usage.total,
+        }
+        if free_percent < min_free_percent:
+            result["reason"] = f"Free disk space {free_percent}% is below {min_free_percent}%"
+            return False, result
+        if min_free_bytes is not None and usage.free < min_free_bytes:
+            result["reason"] = (
+                f"Free disk space {usage.free} bytes is below {min_free_bytes} bytes"
+            )
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def event_loop_lag_check(*, max_lag_ms: float = 500.0, name: str | None = None):
+    """Create an async health check measuring asyncio event loop responsiveness."""
+    limit_ms = _validate_positive_number(max_lag_ms, "max_lag_ms")
+    check_name = _validate_name(name, "event_loop_lag")
+
+    async def check():
+        loop = asyncio.get_running_loop()
+        start = loop.time()
+        await asyncio.sleep(0)
+        lag_ms = round((loop.time() - start) * 1000, 3)
+        result = {"lag_ms": lag_ms, "max_lag_ms": limit_ms}
+        if lag_ms > limit_ms:
+            result["reason"] = f"Event loop lag {lag_ms}ms exceeded {limit_ms}ms"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def heartbeat_check(
+    max_age_seconds: float,
+    *,
+    name: str = "heartbeat",
+    initial_beat: bool = True,
+):
+    """Create an in-process dead-man's switch check; workers call check.beat()."""
+    limit_s = _validate_positive_number(max_age_seconds, "max_age_seconds")
+    if not isinstance(initial_beat, bool):
+        raise TypeError("initial_beat must be a boolean")
+    check_name = _validate_name(name, "heartbeat")
+    lock = threading.Lock()
+    last_beat = time.monotonic() if initial_beat else None
+
+    def beat():
+        nonlocal last_beat
+        with lock:
+            last_beat = time.monotonic()
+
+    def check():
+        with lock:
+            recorded = last_beat
+        if recorded is None:
+            return False, {"reason": "No heartbeat recorded yet", "max_age_seconds": limit_s}
+        age_seconds = round(time.monotonic() - recorded, 3)
+        result = {"age_seconds": age_seconds, "max_age_seconds": limit_s}
+        if age_seconds > limit_s:
+            result["reason"] = f"Last heartbeat was {age_seconds}s ago (max {limit_s}s)"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    check.beat = beat
+    return check
+
+
+def file_freshness_check(
+    path: str | os.PathLike[str],
+    *,
+    max_age_seconds: float,
+    name: str | None = None,
+):
+    """Create a cross-process dead-man's switch check using a file's modification time."""
+    limit_s = _validate_positive_number(max_age_seconds, "max_age_seconds")
+    target = os.fspath(path)
+    check_name = _validate_name(name, f"file_{_slug(Path(target).name)}")
+
+    def check():
+        try:
+            mtime = os.path.getmtime(target)
+        except OSError as exc:
+            return False, {"path": target, "error": str(exc)}
+        age_seconds = round(max(0.0, time.time() - mtime), 3)
+        result = {"path": target, "age_seconds": age_seconds, "max_age_seconds": limit_s}
+        if age_seconds > limit_s:
+            result["reason"] = f"File last modified {age_seconds}s ago (max {limit_s}s)"
             return False, result
         return True, result
 

@@ -1,5 +1,8 @@
+import asyncio
 import io
 import json
+import os
+import shutil
 import socket
 import ssl
 import time
@@ -13,7 +16,11 @@ import pytest
 from healthcheck import CheckRunner
 from healthcheck.checks import (
     _NoRedirectHandler,
+    disk_space_check,
     dns_check,
+    event_loop_lag_check,
+    file_freshness_check,
+    heartbeat_check,
     http_check,
     tcp_check,
     tls_certificate_check,
@@ -417,3 +424,110 @@ def test_dns_check(monkeypatch):
     passed, output = dns_check("missing.example.com")()
     assert passed is False
     assert "NXDOMAIN" in output["error"]
+
+
+def test_disk_space_check(monkeypatch):
+    for bad_pct in (-1, 101, True, "10"):
+        with pytest.raises(ValueError):
+            disk_space_check(min_free_percent=bad_pct)
+    for bad_bytes in (-1, False, "100"):
+        with pytest.raises(ValueError):
+            disk_space_check(min_free_bytes=bad_bytes)
+
+    usage = shutil._ntuple_diskusage(total=1000, used=800, free=200)
+    monkeypatch.setattr(shutil, "disk_usage", lambda p: usage)
+
+    ok_check = disk_space_check("/data", min_free_percent=10.0, min_free_bytes=100)
+    assert ok_check.__name__ == "disk_data"
+    passed, output = ok_check()
+    assert passed is True
+    assert output["free_percent"] == 20.0
+
+    passed, output = disk_space_check("/data", min_free_percent=25.0)()
+    assert passed is False
+    assert "below 25.0%" in output["reason"]
+
+    passed, output = disk_space_check("/data", min_free_percent=10.0, min_free_bytes=500)()
+    assert passed is False
+    assert "below 500 bytes" in output["reason"]
+
+    monkeypatch.setattr(shutil, "disk_usage", MagicMock(side_effect=OSError("no such path")))
+    passed, output = disk_space_check("/missing")()
+    assert passed is False
+    assert "no such path" in output["error"]
+
+
+def test_event_loop_lag_check(monkeypatch):
+    with pytest.raises(ValueError):
+        event_loop_lag_check(max_lag_ms=0)
+
+    check = event_loop_lag_check(max_lag_ms=500.0)
+    assert check.__name__ == "event_loop_lag"
+    runner = CheckRunner(checkers=[check], cache=False)
+    report = asyncio.run(runner.run_async())
+    assert report["status"] == "success"
+
+    async def exercise_slow():
+        loop = asyncio.get_running_loop()
+        times = iter([10.0, 10.6])
+        with monkeypatch.context() as patch:
+            patch.setattr(loop, "time", lambda: next(times, 10.6))
+            passed, output = await event_loop_lag_check(max_lag_ms=100.0)()
+        assert passed is False
+        assert "exceeded 100.0ms" in output["reason"]
+
+    asyncio.run(exercise_slow())
+
+
+def test_heartbeat_check(monkeypatch):
+    with pytest.raises(ValueError):
+        heartbeat_check(0)
+    with pytest.raises(TypeError):
+        heartbeat_check(10, initial_beat="yes")
+
+    now = [100.0]
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+
+    hb = heartbeat_check(30, name="sync_worker", initial_beat=False)
+    assert hb.__name__ == "sync_worker"
+    passed, output = hb()
+    assert passed is False
+    assert "No heartbeat recorded yet" in output["reason"]
+
+    hb.beat()
+    now[0] = 110.0
+    passed, output = hb()
+    assert passed is True
+    assert output["age_seconds"] == 10.0
+
+    now[0] = 145.0
+    passed, output = hb()
+    assert passed is False
+    assert "45.0s ago" in output["reason"]
+
+
+def test_file_freshness_check(tmp_path):
+    with pytest.raises(ValueError):
+        file_freshness_check(tmp_path / "hb", max_age_seconds=0)
+
+    hb_file = tmp_path / "worker.heartbeat"
+    check = file_freshness_check(hb_file, max_age_seconds=60)
+    assert check.__name__ == "file_worker_heartbeat"
+
+    # Missing file fails
+    passed, output = check()
+    assert passed is False
+    assert "error" in output
+
+    # Fresh file passes
+    hb_file.write_text("ok")
+    passed, output = check()
+    assert passed is True
+    assert output["age_seconds"] <= 5
+
+    # Stale file fails
+    old = time.time() - 120
+    os.utime(hb_file, (old, old))
+    passed, output = check()
+    assert passed is False
+    assert "max 60.0s" in output["reason"]

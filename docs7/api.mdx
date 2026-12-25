@@ -117,3 +117,11 @@ dependencies:
   — sends a UDP datagram and optionally validates a response payload.
 - `dns_check(host, *, expected=None, name=None)`
   — verifies DNS resolution and optionally asserts expected IP address(es).
+- `disk_space_check(path=".", *, min_free_percent=10.0, min_free_bytes=None, name=None)`
+  — verifies available disk space using `shutil.disk_usage`.
+- `event_loop_lag_check(*, max_lag_ms=500.0, name=None)`
+  — async check measuring `asyncio` event loop responsiveness.
+- `heartbeat_check(max_age_seconds, *, name="heartbeat", initial_beat=True)`
+  — in-process dead-man's switch; background workers call `check.beat()` to stay healthy.
+- `file_freshness_check(path, *, max_age_seconds, name=None)`
+  — cross-process dead-man's switch checking that a sentinel file exists and was modified recently.
