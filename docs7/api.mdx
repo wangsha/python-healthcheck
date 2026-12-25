@@ -13,12 +13,14 @@ value. Function names identify checks in reports, caches and metrics.
 
 | Method | Result |
 | --- | --- |
-| `add_check(func, *, timeout=None, critical=True, failure_threshold=None)` | Register a check in execution order with optional per-check timeout, criticality and failure threshold. |
-| `run()` | Return a snapshot of synchronous checks, using the cache when enabled. |
-| `await run_async()` | Return the same snapshot for async or mixed checks. Synchronous checks run in worker threads. |
+| `add_check(func, *, timeout=None, critical=True, failure_threshold=None, tags=())` | Register a check in execution order with optional timeout, criticality, failure threshold and tags. |
+| `add_checks(funcs, *, timeout=None, critical=True, failure_threshold=None, tags=())` | Register multiple checks sharing the same runner options. |
+| `load_checks(path)` | Load declarative checks from a `.toml` or `.json` file and register them on the runner. |
+| `run(*, tags=None)` | Return a snapshot of synchronous checks (optionally filtered by tag), using the cache when enabled. |
+| `await run_async(*, tags=None)` | Return the same snapshot for async or mixed checks. Synchronous checks run in worker threads. |
 | `run_check(checker)` | Execute one synchronous check and return its raw result. |
-| `run_fresh(success_ttl=None, *, include_details=False)` | Run all checks without reading or writing the cache. Return raw results keyed by check name. |
-| `await run_fresh_async(success_ttl=None, *, include_details=False)` | Run fresh async or mixed checks and return the same mapping. |
+| `run_fresh(success_ttl=None, *, include_details=False, tags=None)` | Run all checks without reading or writing the cache. Return raw results keyed by check name. |
+| `await run_fresh_async(success_ttl=None, *, include_details=False, tags=None)` | Run fresh async or mixed checks and return the same mapping. |
 
 Snapshots contain `status`, `timestamp`, `summary`, `failed_checks` and
 `results`. Critical failures appear first, followed by degraded non-critical
@@ -42,10 +44,11 @@ These keyword arguments also apply to `HealthCheck`.
 | `observers` | `()` | Observers implementing `record(name, passed, seconds)`. |
 | `log_on_failure` | `True` | Log failures during normal execution. |
 | `exception_handler` | `basic_exception_handler` | Receives the checker and exception class and returns a result pair. |
-| `timeout` | `None` | Default per-check timeout in seconds. |
+| `timeout` | `30.0` | Default per-check timeout in seconds. A built-in check with a longer `timeout` of its own extends this default. Any other runner `timeout` you set is a hard limit, unless `add_check` overrides it. Sync checks run in a worker thread while a timeout is set. Pass `None` to disable it and run them in the calling thread, for example when checks use a shared SQLite connection or reuse Django database connections. |
 | `parallel` | `False` | Run uncached checks concurrently (thread pool for sync, `asyncio.gather` for async). |
 | `max_workers` | `None` | Maximum worker threads when `parallel=True` in synchronous runs. |
 | `failure_threshold` | `1` | Consecutive raw failures required before reporting a check as failed or degraded. |
+| `on_status_change` | `None` | Callback `(name, previous_status, new_status)` invoked when a check changes status. |
 
 `details_protected` indicates whether a password is configured.
 `details_authorized` is true during an unlocked request or a trusted fresh
@@ -55,6 +58,7 @@ results in a public cache.
 ### Helpers
 
 - `healthcheck.format_results(results.values())` converts a fresh result mapping into a snapshot.
+- `healthcheck.format_health_json(results.values())` converts results into an IETF `application/health+json` document (also served automatically when a client sends `Accept: application/health+json`).
 - `healthcheck.discover_version(source)` searches a file or directory for a static version string and returns `None` if no version is found.
 
 ## Web adapters
@@ -80,7 +84,7 @@ for the separate Flask `EnvironmentDump` helper.
 
 ## Deployment probes
 
-`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=(), timeout=None, parallel=False)`
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=(), timeout=30.0, parallel=False)`
 registers only the groups you supply. Use `init_app(app, prefix="")` for
 Flask or FastAPI and `django_urls()` for Django.
 See [Kubernetes probes](/operations#kubernetes-probes).
@@ -97,3 +101,54 @@ Pass instances in `observers`. See [Metrics and traces](/operations#metrics-and-
 `healthcheck.redis.RedisCache(client, *, prefix)` accepts a synchronous
 redis-py client and a required key prefix. Pass the instance as `cache_handler`.
 See [Shared Redis cache](/operations#shared-redis-cache).
+
+## Built-in checks
+
+`healthcheck.checks` provides stdlib-only check factories with zero extra
+dependencies:
+
+- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, body=None, json_body=None, response_headers=None, json_checks=None, max_latency_ms=None, timeout=30.0, follow_redirects=True, ssl_context=None, max_bytes=1_048_576)`
+  — checks an `http://` or `https://` endpoint or JSON API for reachability, expected HTTP
+  status code(s), required `keyword`, forbidden `keyword_absent`, response headers,
+  dot-separated JSON fields (`json_checks`), and slow-response SLA (`max_latency_ms`).
+  Request headers are never included in check output, and body reads are capped at `max_bytes`.
+- `tls_certificate_check(host, port=443, *, name=None, min_days_remaining=14, min_tls_version="1.2", min_cipher_bits=128, require_alpn=None, timeout=30.0)`
+  — verifies TLS certificate validity, expiry, minimum TLS version (`"1.2"` or `"1.3"`),
+  negotiated cipher bit strength, and optional ALPN protocol (e.g., `"h2"` for HTTP/2).
+  Pair with `critical=False` on `add_check()` for early `degraded` expiry warnings.
+- `security_headers_check(url, *, name=None, require_hsts=True, hsts_min_max_age=15_768_000, require_nosniff=True, require_csp=False, require_frame_options=False, require_referrer_policy=False, require_coop=False, require_permissions_policy=False, require_secure_cookies=False, forbidden_headers=(), timeout=30.0)`
+  — verifies OWASP / Mozilla Observatory security headers, HSTS `max-age`, cookie flags (`Secure`, `HttpOnly`, `SameSite`), and absence of leaky/deprecated headers.
+- `https_redirect_check(host, *, path="/", permanent_only=True, timeout=30.0, name=None)`
+  — verifies plain HTTP redirects cleanly to `https://`.
+- `cors_check(url, *, origin="https://untrusted.example", allow_wildcard=False, timeout=30.0, name=None)`
+  — verifies an endpoint does not reflect untrusted CORS origins or expose permissive wildcard CORS.
+- `security_txt_check(host, *, min_days_remaining=14, timeout=30.0, name=None)`
+  — verifies RFC 9116 `/.well-known/security.txt` contains `Contact:` and a non-expired `Expires:` timestamp.
+- `audit_domain(domain, *, runner=None, min_tls_days=14, min_tls_version="1.2", min_cipher_bits=128, min_domain_days=30, min_security_txt_days=14, timeout=30.0, tags=())`
+  — attaches a continuous 8-check production & security audit suite (DNS, HTTPS, TLS, HTTP→HTTPS redirect, security headers, CORS, `security.txt`, RDAP domain expiry) to a runner, `checks.toml` (`type = "audit"`), or `python-healthcheck audit <domain> [--strict]`.
+- `tcp_check(host, port, *, name=None, timeout=30.0, max_latency_ms=None)`
+  — checks TCP port reachability and optional connect latency SLA.
+- `udp_check(host, port, *, payload=b"", expected_response=None, expect_response=False, name=None, timeout=30.0, max_bytes=4096)`
+  — sends a UDP datagram and optionally validates a response payload.
+- `dns_check(host, *, expected=None, name=None)`
+  — verifies DNS resolution and optionally asserts expected IP address(es).
+- `disk_space_check(path=".", *, min_free_percent=10.0, min_free_bytes=None, name=None)`
+  — verifies available disk space using `shutil.disk_usage`.
+- `event_loop_lag_check(*, max_lag_ms=500.0, name=None)`
+  — async check measuring `asyncio` event loop responsiveness.
+- `heartbeat_check(max_age_seconds, *, name="heartbeat", initial_beat=True)`
+  — in-process dead-man's switch; background workers call `check.beat()` to stay healthy.
+- `file_freshness_check(path, *, max_age_seconds, name=None)`
+  — cross-process dead-man's switch checking that a sentinel file exists and was modified recently.
+- `memory_check(*, max_rss_mb, name=None)`
+  — verifies process resident memory (RSS) via `resource.getrusage`.
+- `domain_expiry_check(domain, *, min_days_remaining=30, timeout=30.0, rdap_base_url="https://rdap.org/domain/", name=None)`
+  — verifies domain expiration via RDAP over HTTPS.
+- `smtp_check(host, port=587, *, use_tls=True, timeout=30.0, name=None)`
+  — verifies SMTP connectivity with `smtplib` `NOOP` and optional STARTTLS.
+- `load_checks(path, *, runner=None)`
+  — builds checks from a `.toml` or `.json` file (see `skills/python-healthcheck/examples/checks.toml`).
+- `import_cloudflare_zones(api_token, *, include_http=True, include_tls=True, min_days_remaining=14, timeout=30.0)`
+  — imports active Cloudflare DNS zones as HTTP and/or TLS checks using a read-only API token.
+
+Run one-shot checks from the CLI with `python-healthcheck check https://example.com --keyword ok --tls-days 14` or `python-healthcheck check --config checks.toml`.

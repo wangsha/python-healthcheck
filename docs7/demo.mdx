@@ -20,7 +20,7 @@ before changing traffic or restarting the container.
 
 ## Explore the dashboard
 
-[Open the live dashboard](https://wangsha.github.io/python-healthcheck/dashboard/). Switch between simulated outage and recovery snapshots, filter checks and expand the raw JSON. The site generates both snapshots at build time.
+[Open the live dashboard](https://wangsha.github.io/python-healthcheck/dashboard/). Switch between simulated outage and recovery snapshots, filter checks and expand the raw JSON. The simulated checks include a domain audit with an expiring certificate and a host audit. The site generates both snapshots at build time.
 
 <iframe title="Service health dashboard" src="https://wangsha.github.io/python-healthcheck/embeds/dashboard.html" width="100%" height="840" loading="lazy" style={{ border: 0, borderRadius: "12px" }}></iframe>
 
@@ -32,5 +32,5 @@ uvx python-healthcheck demo
 
 Open [the local dashboard](http://127.0.0.1:8080/healthcheck) and use the
 password printed in your terminal. This separate demo simulates a payment
-timeout and intentionally returns HTTP 500. Compare with the
+timeout and an expiring certificate, and intentionally returns HTTP 500. Compare with the
 [healthy response](http://127.0.0.1:8080/healthy).

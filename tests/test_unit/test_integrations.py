@@ -292,7 +292,7 @@ def test_degraded_http_status_and_dashboard(framework):
     def optional_cache():
         return False, "cache miss <script>bad</script>"
 
-    health.add_check(optional_cache, critical=False)
+    health.add_check(optional_cache, critical=False, tags=["cache", "<script>t"], group="Cache")
 
     if framework == "flask":
         from flask import Flask
@@ -346,10 +346,76 @@ def test_degraded_http_status_and_dashboard(framework):
     assert j_status == 207
     assert j_body["status"] == "degraded"
     assert j_body["degraded_checks"] == ["optional_cache"]
+    assert j_body["results"][0]["tags"] == ["<script>t", "cache"]
+    assert "group" not in j_body["results"][0]
     assert j_body["results"][0]["output"] == "Password required"
     assert h_status == 207
     assert "Degraded" in h_body
+    assert "<h3>Cache</h3>" in h_body
+    assert 'id="tag-filters"' in h_body
+    assert "&lt;script&gt;t" in h_body
+    assert "<script>t" not in h_body
     assert '<span class="degraded">&#34;degraded&#34;</span>' in h_body
     assert "cache miss" not in h_body
     assert "cache miss &lt;script&gt;bad&lt;/script&gt;" in u_body
     assert "<script>bad" not in u_body
+
+
+@pytest.mark.parametrize("framework", ["flask", "fastapi", "django"])
+def test_ietf_health_json_representation(framework):
+    health = HealthCheck(
+        details_password="fixture",
+        application=lambda: {"PROJECT": "orders", "VERSION": "1.6.0"},
+        log_on_failure=False,
+    )
+    health.add_check(lambda: (True, "ok"))
+
+    def optional_cache():
+        return False, "private"
+
+    health.add_check(optional_cache, critical=False, tags=["cache", "<script>t"], group="Cache")
+    ietf_headers = {"Accept": "application/health+json"}
+
+    if framework == "flask":
+        from flask import Flask
+
+        app = Flask(__name__)
+        health.init_app(app, "/h")
+        res = app.test_client().get("/h", headers=ietf_headers)
+        status, ctype, body = res.status_code, res.headers["Content-Type"], res.get_json()
+    elif framework == "fastapi":
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+
+        app = FastAPI()
+        health.init_app(app, "/h")
+
+        async def fetch():
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                r = await client.get("/h", headers=ietf_headers)
+                return r.status_code, r.headers["content-type"], r.json()
+
+        status, ctype, body = asyncio.run(fetch())
+    else:
+        import json
+
+        from django.conf import settings
+        from django.test import RequestFactory
+
+        if not settings.configured:
+            import django
+
+            settings.configure(SECRET_KEY="test-only", ALLOWED_HOSTS=["testserver"])
+            django.setup()
+        r = health.as_django_view()(RequestFactory().get("/h", headers=ietf_headers))
+        status, ctype, body = r.status_code, r.headers["Content-Type"], json.loads(r.content)
+
+    assert status == 200
+    assert ctype == "application/health+json"
+    assert body["status"] == "warn"
+    assert body["version"] == "1.6.0"
+    assert body["serviceId"] == "orders"
+    assert body["checks"]["optional_cache"][0]["status"] == "warn"
+    assert body["checks"]["optional_cache"][0]["output"] == "Password required"

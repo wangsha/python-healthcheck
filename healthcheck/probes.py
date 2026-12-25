@@ -1,12 +1,13 @@
 """Dependency-free Kubernetes probe definitions for the optional web adapters."""
 
 from . import HealthCheck
+from .core import DEFAULT_TIMEOUT
 
 
 class _Probe(HealthCheck):
     """Serve status only, including when a client requests HTML."""
 
-    def __init__(self, checks, observers, *, timeout=None, parallel=False):
+    def __init__(self, checks, observers, *, timeout=DEFAULT_TIMEOUT, parallel=False):
         super().__init__(
             checkers=list(checks),
             cache=False,
@@ -35,7 +36,7 @@ class KubernetesProbes:
         readiness=None,
         startup=None,
         observers=(),
-        timeout=None,
+        timeout=DEFAULT_TIMEOUT,
         parallel=False,
     ):
         self.routes = {}

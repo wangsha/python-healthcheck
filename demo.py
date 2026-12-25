@@ -4,7 +4,7 @@
 # [tool.uv.sources]
 # python-healthcheck = { path = "." }
 # ///
-"""Run with uv run demo.py. All three dependencies are simulated."""
+"""Run with uv run demo.py. All dependencies and audits are simulated."""
 
 import sys
 

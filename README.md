@@ -6,6 +6,7 @@
   <a href="https://pypi.org/project/python-healthcheck/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/python-healthcheck"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB">
   <img alt="Async support" src="https://img.shields.io/badge/async-supported-00796B">
+  <img alt="IETF health+json" src="https://img.shields.io/badge/IETF-health%2Bjson-00695C">
   <a href="https://context7.com/wangsha/python-healthcheck"><img alt="Context7 docs" src="https://img.shields.io/badge/Context7-docs-00875A"></a>
   <a href="https://app.codecov.io/gh/wangsha/python-healthcheck"><img alt="Codecov coverage" src="https://codecov.io/gh/wangsha/python-healthcheck/branch/main/graph/badge.svg"></a>
   <a href="https://sonarcloud.io/dashboard?id=wangsha_python-healthcheck"><img alt="SonarQube Quality Gate" src="https://sonarcloud.io/api/project_badges/measure?project=wangsha_python-healthcheck&amp;metric=alert_status"></a>
@@ -31,17 +32,18 @@ monitors and a self-contained dashboard to browsers.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-light.png">
-  <img src="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-light.png" alt="Service health dashboard showing a payment gateway timeout and passing PostgreSQL and Redis checks." width="100%">
+  <img src="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-light.png" alt="Service health dashboard showing a failing dependency group, a domain audit with an expiring certificate, and a passing host audit." width="100%">
 </picture>
 
 ## Features
 
 - **Zero-dependency standalone runner** — runs checks with `CheckRunner` using only the Python standard library on Python 3.11+ (single `tomli` dependency on Python 3.10) → [Quick start](#quick-start) · [API reference](https://wangsha-python-healthcheck.docs7.io/api#standalone-runner)
 - **Native async & mixed checks** — awaits `async def` checks and runs sync checks in worker threads via `run_async()`, `run_fresh_async()`, and FastAPI → [Async checks](#async-checks)
-- **Built-in dashboard & JSON API** — one endpoint serves JSON to monitors and a light/dark HTML dashboard to browsers with zero external JS or CSS → [Dashboard](#dashboard) · [JSON API](#json-api)
+- **Built-in dashboard, JSON & IETF `health+json`** — one endpoint serves JSON, standard IETF `application/health+json`, and a light/dark HTML dashboard with zero external JS or CSS → [Dashboard](#dashboard) · [JSON API](#json-api)
+- **Built-in stdlib checks & continuous domain audit** — HTTP/API keyword & latency monitors, TLS version/cipher/HTTP2 ALPN, OWASP security headers, HTTP→HTTPS redirect, CORS, `security.txt`, domain expiry, TCP, UDP, DNS, SMTP, disk, memory, event loop lag, heartbeats, and one-line `audit_domain("example.com")` / `uvx python-healthcheck audit example.com` → [Built-in checks](#built-in-checks)
 - **Security-first design** — minimal dependency surface, password-protected output redaction, cache isolation, HTML autoescaping, and CSP nonces → [Security](#security)
 - **Optional web adapters** — drop-in support for Flask, FastAPI (async), and Django with optional host/subdomain routing → [Framework examples](https://wangsha-python-healthcheck.docs7.io/examples)
-- **Resilience controls** — per-check timeouts, optional parallel execution, non-critical `degraded` checks, and consecutive-failure thresholds → [Resilience options](#resilience-options)
+- **Resilience & alerting hooks** — per-check timeouts, optional parallel execution, non-critical `degraded` checks, consecutive-failure thresholds, check tags, and `on_status_change` callbacks → [Resilience options](#resilience-options)
 - **Kubernetes probes** — uncached, status-only `/livez`, `/readyz`, and `/startupz` routes (`200 ok` / `503 failed`) → [Kubernetes probes](https://wangsha-python-healthcheck.docs7.io/operations#kubernetes-probes)
 - **Caching & shared Redis** — configurable pass/fail TTLs, `cache=False`, and fail-open Redis caching across workers → [Shared Redis cache](https://wangsha-python-healthcheck.docs7.io/operations#shared-redis-cache)
 - **Prometheus & OpenTelemetry** — execution metrics and timed spans without sending check outputs or secrets → [Metrics and traces](https://wangsha-python-healthcheck.docs7.io/operations#metrics-and-traces)
@@ -194,6 +196,67 @@ JSON clients, `*/*`, and requests without an `Accept` header receive JSON (`200`
 }
 ```
 
+### IETF `application/health+json`
+
+Send `Accept: application/health+json` to receive the standard [IETF Health Check Response Format](https://inadarei.github.io/rfc-healthcheck/) (`status`: `"pass"`, `"warn"`, or `"fail"`), with `version`, `serviceId`, and per-check observations:
+
+```sh
+curl -H 'Accept: application/health+json' http://127.0.0.1:8000/healthcheck
+```
+
+```json
+{
+  "status": "warn",
+  "version": "1.5.0",
+  "serviceId": "orders",
+  "checks": {
+    "optional_cache": [
+      {
+        "status": "warn",
+        "time": "2026-12-24T07:30:00Z",
+        "observedValue": 1.24,
+        "observedUnit": "ms",
+        "output": "cache unavailable"
+      }
+    ]
+  }
+}
+```
+
+## Built-in checks
+
+`healthcheck.checks` provides stdlib-only check factories (**0 extra dependencies**) for HTTP/JSON APIs, keywords (exists & absent), slow-response SLAs, TLS version/cipher/HTTP2 ALPN, OWASP security headers, HTTP→HTTPS redirects, CORS, `security.txt`, domain expiry, TCP, UDP, DNS, SMTP, disk space, RSS memory, event loop lag, and heartbeats:
+
+```python
+from healthcheck.checks import audit_domain, heartbeat_check, http_check
+
+# One-line continuous production & security audit (8 tagged checks: DNS, HTTPS,
+# TLS/cipher, HTTP->HTTPS redirect, security headers, CORS, security.txt, RDAP)
+audit_domain("example.com", runner=health)
+
+# Or compose individual checks
+health.add_check(
+    http_check(
+        "https://api.example.com/status",
+        keyword="operational",
+        keyword_absent="Maintenance",
+        max_latency_ms=500,
+        timeout=3.0,
+    )
+)
+hb = heartbeat_check(max_age_seconds=60, name="sync_worker")
+health.add_check(hb)
+```
+
+Load bulk checks declaratively from `.toml` or `.json` (`health.load_checks("checks.toml")`) or run one-shot checks and audits directly from the CLI (exits `0` on pass, `1` on failure):
+
+```sh
+uvx python-healthcheck audit example.com
+uvx python-healthcheck audit example.com --strict
+uvx python-healthcheck check https://api.example.com/status --keyword operational --tls-days 14
+uvx python-healthcheck check --config checks.toml
+```
+
 ## Resilience options
 
 Configure timeouts, concurrency, non-critical checks, and flap dampening on `CheckRunner`, `HealthCheck`, `KubernetesProbes`, or individual checks:
@@ -202,7 +265,7 @@ Configure timeouts, concurrency, non-critical checks, and flap dampening on `Che
 health = HealthCheck(
     app,
     "/healthcheck",
-    timeout=2.0,  # Default per-check timeout in seconds
+    timeout=2.0,  # Per-check timeout in seconds (default 30)
     parallel=True,  # Run uncached checks concurrently
     max_workers=4,  # Thread pool cap for parallel sync runs
     failure_threshold=2,  # Consecutive failures before flipping to failed
@@ -212,7 +275,7 @@ health.add_check(database_check, timeout=1.0, failure_threshold=1)
 health.add_check(optional_cache_check, critical=False)
 ```
 
-- **Timeouts:** Exceeding `timeout` fails the check with `TimeoutError` without blocking the runner (non-blocking worker thread shutdown for sync, `asyncio.wait_for` for async).
+- **Timeouts:** Checks time out after 30 seconds by default. Pass `timeout=None` to disable this, or when sync checks rely on connections tied to the calling thread, such as SQLite or Django database connections. Exceeding `timeout` fails the check with a message such as "Check timed out after 2s" (custom exception handlers still receive `TimeoutError`) without blocking the runner (non-blocking worker thread shutdown for sync, `asyncio.wait_for` for async).
 - **Parallel execution:** `parallel=True` runs uncached checks concurrently (`ThreadPoolExecutor` for sync, `asyncio.gather` for async) while keeping deterministic registration and failure-first ordering.
 - **Degraded checks:** Non-critical failures (`critical=False`) report `status: "degraded"` with `degraded_checks` and `summary.degraded`, return `degraded_status` (default `success_status`), and keep Kubernetes probes healthy.
 - **Failure thresholds:** `failure_threshold > 1` absorbs transient failures below the threshold (re-checking on `failed_ttl`) and resets immediately on recovery.

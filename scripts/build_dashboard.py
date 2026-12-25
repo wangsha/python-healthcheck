@@ -4,12 +4,7 @@ import shutil
 from pathlib import Path
 
 from healthcheck import HealthCheck, discover_version
-from healthcheck.cli import (
-    healthy_gateway_check,
-    payment_gateway_check,
-    postgres_check,
-    redis_cache_check,
-)
+from healthcheck.cli import add_demo_checks
 from healthcheck.dashboard import render_html
 
 DOCS7_URL = "https://wangsha-python-healthcheck.docs7.io/"
@@ -20,9 +15,6 @@ CONTEXT7_WIDGET = (
 
 
 def render(healthy, *, embedded=False):
-    def payment_check():
-        return healthy_gateway_check() if healthy else payment_gateway_check()
-
     health = HealthCheck(
         application=lambda: {
             "PROJECT": "python-healthcheck",
@@ -31,12 +23,12 @@ def render(healthy, *, embedded=False):
             "service": "Checkout",
             "data_source": "Simulated checks at site build time",
         },
-        checkers=[postgres_check, redis_cache_check, payment_check],
         log_on_failure=False,
     )
+    add_demo_checks(health, healthy=healthy)
     page = render_html(health, health.run_fresh().values())
     target, action = (
-        ("./", "Simulate payment outage") if healthy else ("healthy.html", "Restore payments")
+        ("./", "Simulate an outage") if healthy else ("healthy.html", "Restore service")
     )
     if embedded and healthy:
         target = "dashboard.html"

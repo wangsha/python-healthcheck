@@ -90,6 +90,7 @@ uv run --no-project --with python-healthcheck worker.py
 uv run --no-project --with python-healthcheck worker.py --offline
 uv run --no-project --with python-healthcheck async_worker.py
 uv run --no-project --with python-healthcheck async_worker.py --offline
+uv run --no-project --with python-healthcheck python-healthcheck check --config checks.toml
 uv run --no-project --with 'python-healthcheck[prometheus]' metrics.py
 uv run --no-project --with 'python-healthcheck[flask]' flask_service.py
 uv run --no-project --with 'python-healthcheck[fastapi]' --with uvicorn uvicorn fastapi_service:app

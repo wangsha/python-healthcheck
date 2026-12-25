@@ -1,5 +1,6 @@
 import asyncio
 import json
+import socket
 import subprocess
 import sys
 import threading
@@ -8,6 +9,8 @@ import time
 import pytest
 
 from healthcheck import CheckRunner, HealthCheck, check_reduce, format_results
+from healthcheck.checks import http_check, https_redirect_check, load_checks
+from healthcheck.probes import KubernetesProbes
 
 
 def test_standalone_import_and_execution():
@@ -145,6 +148,8 @@ def test_runner_and_check_option_validation():
         runner.add_check(lambda: (True, "ok"), timeout=0)
     with pytest.raises(ValueError):
         runner.add_check(lambda: (True, "ok"), failure_threshold=0)
+    with pytest.raises(ValueError):
+        runner.add_check(lambda: (True, "ok"), group=" ")
 
 
 def test_per_check_timeouts_sync_and_async():
@@ -368,3 +373,158 @@ def test_consecutive_failure_threshold_and_recovery():
     runner.cache["flaky"]["expires"] = 0
     sixth = asyncio.run(runner.run_async())
     assert sixth["status"] == "success"
+
+
+def test_status_change_callback_and_tags():
+    with pytest.raises(TypeError):
+        CheckRunner(on_status_change="not-callable")
+
+    transitions = []
+
+    def on_change(name, previous, current):
+        transitions.append((name, previous, current))
+        if name == "broken_cb":
+            raise RuntimeError("webhook failed")
+
+    states = {"db": True, "cache": True, "broken_cb": True}
+
+    def db():
+        return states["db"], "ok"
+
+    def cache():
+        return states["cache"], "ok"
+
+    def broken_cb():
+        return states["broken_cb"], "ok"
+
+    runner = CheckRunner(cache=False, on_status_change=on_change, log_on_failure=False)
+    runner.add_check(db, tags=["db", "critical"])
+    runner.add_check(cache, critical=False, tags="cache")
+    runner.add_check(broken_cb, tags=["alerts"])
+
+    # Initial run establishes baseline without firing transitions
+    assert runner.run()["status"] == "success"
+    assert transitions == []
+
+    # Tag filtering works in sync, async, and fresh runs
+    assert [r["checker"] for r in runner.run(tags="db")["results"]] == ["db"]
+    assert [r["checker"] for r in asyncio.run(runner.run_async(tags=["cache"]))["results"]] == [
+        "cache"
+    ]
+    assert list(runner.run_fresh(tags="db")) == ["db"]
+    assert list(asyncio.run(runner.run_fresh_async(tags=["cache"]))) == ["cache"]
+
+    # State changes fire transitions; callback errors are caught
+    states["db"] = False
+    states["cache"] = False
+    states["broken_cb"] = False
+    runner.run()
+    assert transitions == [
+        ("db", "passed", "failed"),
+        ("cache", "passed", "degraded"),
+        ("broken_cb", "passed", "failed"),
+    ]
+
+    # Recovery fires transition back to passed
+    states["db"] = True
+    runner.run(tags="db")
+    assert transitions[-1] == ("db", "failed", "passed")
+
+
+def test_runner_timeout_defaults_to_30_seconds_and_none_disables_it():
+    threads = []
+
+    def check():
+        threads.append(threading.current_thread())
+        return True, "ok"
+
+    assert CheckRunner().timeout == 30.0
+    assert HealthCheck().timeout == 30.0
+    probes = KubernetesProbes(liveness=[check])
+    assert probes.routes["livez"].timeout == 30.0
+    probes = KubernetesProbes(liveness=[check], timeout=None)
+    assert probes.routes["livez"].timeout is None
+
+    CheckRunner(checkers=[check], cache=False).run()
+    CheckRunner(checkers=[check], cache=False, timeout=None).run()
+    unlimited = CheckRunner(checkers=[check], cache=False, timeout=None)
+    assert asyncio.run(unlimited.run_async())["status"] == "success"
+    assert threads[0] is not threading.current_thread()
+    assert threads[1] is threading.current_thread()
+
+
+def test_longer_builtin_timeout_extends_only_the_default(tmp_path):
+    def limit(runner):
+        check = runner.checkers[0]
+        return runner._timeout_for(check, runner._options_for(check))
+
+    slow = http_check("https://example.com", timeout=60)
+    assert limit(CheckRunner(checkers=[slow])) == 61.0
+    assert limit(CheckRunner(checkers=[https_redirect_check("example.com")])) == 31.0
+    assert limit(CheckRunner(checkers=[http_check("https://example.com", timeout=5)])) == 30.0
+    assert limit(CheckRunner(checkers=[lambda: (True, "ok")])) == 30.0
+    assert limit(CheckRunner(checkers=[slow], timeout=2)) == 2.0
+    assert limit(CheckRunner(checkers=[slow], timeout=None)) is None
+
+    explicit = CheckRunner()
+    explicit.add_check(slow, timeout=3)
+    assert limit(explicit) == 3.0
+
+    config = tmp_path / "checks.toml"
+    config.write_text('[[checks]]\ntype = "tcp"\nhost = "localhost"\nport = 1\ntimeout = 60\n')
+    configured = CheckRunner()
+    load_checks(config, runner=configured)
+    assert limit(configured) == 61.0
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_builtin_timeout_reports_its_own_details(monkeypatch, use_async):
+    monkeypatch.setattr("healthcheck.core.DEFAULT_TIMEOUT", 0.05)
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        url = f"http://127.0.0.1:{server.getsockname()[1]}/"
+        runner = CheckRunner(
+            checkers=[http_check(url, timeout=0.1)],
+            cache=False,
+            log_on_failure=False,
+            timeout=0.05,
+        )
+        report = asyncio.run(runner.run_async()) if use_async else runner.run()
+    result = report["results"][0]
+    assert result["passed"] is False
+    assert result["output"]["url"] == url
+
+
+@pytest.mark.parametrize("use_async", [False, True])
+def test_only_runner_timeouts_are_described(use_async):
+    release = threading.Event()
+
+    def slow():
+        release.wait(2)
+        return True, "late"
+
+    def client():
+        raise TimeoutError("private-host timed out")
+
+    def outputs(**options):
+        runner = CheckRunner(cache=False, log_on_failure=False, timeout=0.05, **options)
+        runner.add_check(slow)
+        runner.add_check(client, timeout=1)
+
+        async def run():
+            # Release the worker before asyncio.run() waits for its threads.
+            report = await runner.run_async()
+            release.set()
+            return report
+
+        report = asyncio.run(run()) if use_async else runner.run()
+        release.set()
+        release.clear()
+        return {item["checker"]: item["output"] for item in report["results"]}
+
+    shown = outputs()
+    assert shown["slow"] == "Check timed out after 0.05s"
+    assert shown["client"] == str(TimeoutError)
+
+    received = []
+    outputs(exception_handler=lambda _, kind: received.append(kind) or (False, "custom"))
+    assert received == [TimeoutError, TimeoutError]

@@ -3,9 +3,11 @@
 import json
 import socket
 
+from .core import DEFAULT_TIMEOUT
 from .core import CheckRunner as CheckRunner
 from .core import basic_exception_handler as basic_exception_handler
 from .core import check_reduce as check_reduce
+from .core import format_health_json as format_health_json
 from .core import format_results as format_results
 from .environment import EnvironmentDump as EnvironmentDump
 from .version import discover_version as discover_version
@@ -44,11 +46,12 @@ class HealthCheck(CheckRunner):
         cache: bool = True,
         subdomain: str | None = None,
         observers=(),
-        timeout: float | None = None,
+        timeout: float | None = DEFAULT_TIMEOUT,
         parallel: bool = False,
         max_workers: int | None = None,
         failure_threshold: int = 1,
         degraded_status: int | None = None,
+        on_status_change=None,
         **options,
     ):
         super().__init__(
@@ -65,6 +68,7 @@ class HealthCheck(CheckRunner):
             parallel=parallel,
             max_workers=max_workers,
             failure_threshold=failure_threshold,
+            on_status_change=on_status_change,
         )
         self.application = application
         self.nonce = nonce

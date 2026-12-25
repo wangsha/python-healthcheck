@@ -1,0 +1,192 @@
+# Declarative health checks for python-healthcheck.
+# Load in Python with: health.load_checks("checks.toml")
+# Or run via CLI with: python-healthcheck check --config checks.toml
+
+# 1. HTTP: assert keyword exists
+[[checks]]
+type = "http"
+name = "homepage_keyword_exists"
+url = "https://example.com"
+keyword = "Example Domain"
+timeout = 5.0
+tags = ["http", "public"]
+
+# 2. HTTP: assert keyword is absent (case-insensitive)
+[[checks]]
+type = "http"
+name = "homepage_no_maintenance"
+url = "https://example.com"
+keyword_absent = "Maintenance"
+case_sensitive = false
+timeout = 5.0
+tags = ["http", "public"]
+
+# 3. HTTP: combine keyword exists + keyword absent + slow response SLA
+[[checks]]
+type = "http"
+name = "status_page_sla"
+url = "https://status.example.com"
+expected_status = [200, 204]
+keyword = "operational"
+keyword_absent = "outage"
+max_latency_ms = 500
+timeout = 3.0
+tags = ["http", "sla"]
+
+# 4. HTTP JSON API: POST JSON payload, assert response header and nested JSON fields
+[[checks]]
+type = "http"
+name = "orders_api"
+url = "https://api.example.com/v1/health"
+method = "POST"
+json_body = { probe = true }
+response_headers = { "Content-Type" = "application/json" }
+json_checks = { status = "ok", "db.connected" = true }
+timeout = 5.0
+tags = ["api"]
+
+# 5. TLS certificate: early degraded warning at 30 days, critical failure at 7 days
+[[checks]]
+type = "tls"
+name = "api_tls_warning"
+host = "api.example.com"
+port = 443
+min_days_remaining = 30
+critical = false
+tags = ["tls"]
+
+[[checks]]
+type = "tls"
+name = "api_tls_critical"
+host = "api.example.com"
+port = 443
+min_days_remaining = 7
+tags = ["tls"]
+
+# 6. TCP port connectivity with flap dampening (3 consecutive failures)
+[[checks]]
+type = "tcp"
+name = "postgres_port"
+host = "db.internal"
+port = 5432
+timeout = 2.0
+max_latency_ms = 100
+failure_threshold = 3
+tags = ["tcp", "db"]
+
+# 7. UDP port check with payload and expected response
+[[checks]]
+type = "udp"
+name = "statsd_udp"
+host = "metrics.internal"
+port = 8125
+payload = "ping"
+expected_response = "pong"
+timeout = 2.0
+critical = false
+tags = ["udp"]
+
+# 8. DNS resolution with expected IP assertion
+[[checks]]
+type = "dns"
+name = "api_dns"
+host = "api.example.com"
+expected = ["93.184.216.34"]
+tags = ["dns"]
+
+# 9. Domain expiration via RDAP (degraded warning at 30 days)
+[[checks]]
+type = "domain"
+name = "domain_expiry"
+domain = "example.com"
+min_days_remaining = 30
+critical = false
+tags = ["domain"]
+
+# 10. SMTP mail relay connectivity with STARTTLS
+[[checks]]
+type = "smtp"
+name = "mail_relay"
+host = "smtp.example.com"
+port = 587
+use_tls = true
+timeout = 5.0
+critical = false
+tags = ["smtp"]
+
+# 11. Local disk space threshold
+[[checks]]
+type = "disk"
+name = "root_disk"
+path = "."
+min_free_percent = 10.0
+tags = ["system"]
+
+# 12. Process RSS memory threshold (degraded warning)
+[[checks]]
+type = "memory"
+name = "process_rss"
+max_rss_mb = 512
+critical = false
+tags = ["system"]
+
+# 13. Async event loop responsiveness (use with run_async / FastAPI)
+[[checks]]
+type = "event_loop"
+name = "event_loop_lag"
+max_lag_ms = 250
+tags = ["async"]
+
+# 14. Cross-process heartbeat via sentinel file mtime
+[[checks]]
+type = "file"
+name = "cron_heartbeat"
+path = "/tmp/worker.heartbeat"
+max_age_seconds = 300
+tags = ["heartbeat"]
+
+# 15. HTTP security hardening headers (OWASP / Mozilla Observatory)
+[[checks]]
+type = "security_headers"
+name = "api_security_headers"
+url = "https://api.example.com"
+require_hsts = true
+require_nosniff = true
+require_csp = true
+require_coop = true
+require_secure_cookies = true
+forbidden_headers = ["X-Powered-By", "X-AspNet-Version"]
+critical = false
+tags = ["security", "http"]
+
+# 16. Plain HTTP -> HTTPS permanent redirect check
+[[checks]]
+type = "https_redirect"
+name = "https_redirect"
+host = "example.com"
+permanent_only = true
+tags = ["security", "http"]
+
+# 17. CORS misconfiguration check (rejects untrusted reflected or wildcard origins)
+[[checks]]
+type = "cors"
+name = "api_cors"
+url = "https://api.example.com/v1/health"
+critical = false
+tags = ["security", "api"]
+
+# 18. Full continuous domain audit (expands into 8 DNS/HTTPS/TLS/header/CORS/security.txt/RDAP checks)
+[[checks]]
+type = "audit"
+domain = "example.com"
+min_tls_days = 14
+min_domain_days = 30
+tags = ["prod"]
+
+# 19. Continuous local host audit (expands into disk + process RSS memory under "Host audit · <hostname>")
+[[checks]]
+type = "audit_host"
+disk_path = "/"
+min_free_percent = 10.0
+max_rss_mb = 512
+tags = ["local"]
