@@ -120,7 +120,7 @@ def http_check(
     json_checks: Mapping[str, object] | None = None,
     expected_http_version: str | None = None,
     max_latency_ms: float | None = None,
-    timeout: float = 10.0,
+    timeout: float = 30.0,
     follow_redirects: bool = True,
     ssl_context: ssl.SSLContext | None = None,
     max_bytes: int = 1_048_576,
@@ -230,6 +230,7 @@ def http_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -242,7 +243,7 @@ def tls_certificate_check(
     min_tls_version: str = "1.2",
     min_cipher_bits: int = 128,
     require_alpn: str | None = None,
-    timeout: float = 5.0,
+    timeout: float = 30.0,
 ):
     """Create a TLS check for certificate expiry, TLS version, cipher strength, and ALPN/HTTP2."""
     _validate_host(host)
@@ -328,6 +329,7 @@ def tls_certificate_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -345,7 +347,7 @@ def security_headers_check(
     require_permissions_policy: bool = False,
     require_secure_cookies: bool = False,
     forbidden_headers: Iterable[str] = (),
-    timeout: float = 10.0,
+    timeout: float = 30.0,
 ):
     """Create an HTTP check verifying OWASP / Mozilla Observatory security headers."""
     parsed = urllib.parse.urlsplit(url)
@@ -433,6 +435,7 @@ def security_headers_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -441,7 +444,7 @@ def https_redirect_check(
     *,
     path: str = "/",
     permanent_only: bool = True,
-    timeout: float = 5.0,
+    timeout: float = 30.0,
     name: str | None = None,
 ):
     """Create a check verifying plain HTTP redirects cleanly to HTTPS."""
@@ -464,7 +467,7 @@ def cors_check(
     *,
     origin: str = "https://untrusted.example",
     allow_wildcard: bool = False,
-    timeout: float = 10.0,
+    timeout: float = 30.0,
     name: str | None = None,
 ):
     """Create a check verifying an endpoint rejects untrusted CORS origins."""
@@ -510,6 +513,7 @@ def cors_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -517,7 +521,7 @@ def security_txt_check(
     host: str,
     *,
     min_days_remaining: float = 14,
-    timeout: float = 5.0,
+    timeout: float = 30.0,
     name: str | None = None,
 ):
     """Create a check verifying RFC 9116 /.well-known/security.txt presence and expiry."""
@@ -591,6 +595,7 @@ def security_txt_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -603,7 +608,7 @@ def audit_domain(
     min_cipher_bits: int = 128,
     min_domain_days: float = 30,
     min_security_txt_days: float = 14,
-    timeout: float = 5.0,
+    timeout: float = 30.0,
     tags: Iterable[str] = (),
     group: str | None = None,
 ):
@@ -727,7 +732,7 @@ def tcp_check(
     port: int,
     *,
     name: str | None = None,
-    timeout: float = 3.0,
+    timeout: float = 30.0,
     max_latency_ms: float | None = None,
 ):
     """Create a TCP port connectivity health check."""
@@ -762,6 +767,7 @@ def tcp_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -773,7 +779,7 @@ def udp_check(
     expected_response: bytes | None = None,
     expect_response: bool = False,
     name: str | None = None,
-    timeout: float = 3.0,
+    timeout: float = 30.0,
     max_bytes: int = 4096,
 ):
     """Create a UDP port health check with optional response verification."""
@@ -812,6 +818,7 @@ def udp_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -1026,7 +1033,7 @@ def domain_expiry_check(
     domain: str,
     *,
     min_days_remaining: float = 30,
-    timeout: float = 10.0,
+    timeout: float = 30.0,
     rdap_base_url: str = "https://rdap.org/domain/",
     name: str | None = None,
 ):
@@ -1087,6 +1094,7 @@ def domain_expiry_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -1095,7 +1103,7 @@ def smtp_check(
     port: int = 587,
     *,
     use_tls: bool = True,
-    timeout: float = 5.0,
+    timeout: float = 30.0,
     name: str | None = None,
 ):
     """Create an SMTP server connectivity check using smtplib NOOP."""
@@ -1129,6 +1137,7 @@ def smtp_check(
         return True, result
 
     check.__name__ = check_name
+    check._timeout = timeout_s
     return check
 
 
@@ -1210,7 +1219,7 @@ def import_cloudflare_zones(
     include_http: bool = True,
     include_tls: bool = True,
     min_days_remaining: float = 14,
-    timeout: float = 10.0,
+    timeout: float = 30.0,
     api_base_url: str = "https://api.cloudflare.com/client/v4",
 ):
     """Import active Cloudflare DNS zones as HTTP and/or TLS health checks."""

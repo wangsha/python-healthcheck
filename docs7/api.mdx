@@ -44,7 +44,7 @@ These keyword arguments also apply to `HealthCheck`.
 | `observers` | `()` | Observers implementing `record(name, passed, seconds)`. |
 | `log_on_failure` | `True` | Log failures during normal execution. |
 | `exception_handler` | `basic_exception_handler` | Receives the checker and exception class and returns a result pair. |
-| `timeout` | `None` | Default per-check timeout in seconds. |
+| `timeout` | `30.0` | Default per-check timeout in seconds. A built-in check with a longer `timeout` of its own extends this default. Any other runner `timeout` you set is a hard limit, unless `add_check` overrides it. Sync checks run in a worker thread while a timeout is set. Pass `None` to disable it and run them in the calling thread, for example when checks use a shared SQLite connection or reuse Django database connections. |
 | `parallel` | `False` | Run uncached checks concurrently (thread pool for sync, `asyncio.gather` for async). |
 | `max_workers` | `None` | Maximum worker threads when `parallel=True` in synchronous runs. |
 | `failure_threshold` | `1` | Consecutive raw failures required before reporting a check as failed or degraded. |
@@ -84,7 +84,7 @@ for the separate Flask `EnvironmentDump` helper.
 
 ## Deployment probes
 
-`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=(), timeout=None, parallel=False)`
+`healthcheck.probes.KubernetesProbes(*, liveness=None, readiness=None, startup=None, observers=(), timeout=30.0, parallel=False)`
 registers only the groups you supply. Use `init_app(app, prefix="")` for
 Flask or FastAPI and `django_urls()` for Django.
 See [Kubernetes probes](/operations#kubernetes-probes).
@@ -107,28 +107,28 @@ See [Shared Redis cache](/operations#shared-redis-cache).
 `healthcheck.checks` provides stdlib-only check factories with zero extra
 dependencies:
 
-- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, body=None, json_body=None, response_headers=None, json_checks=None, max_latency_ms=None, timeout=10.0, follow_redirects=True, ssl_context=None, max_bytes=1_048_576)`
+- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, body=None, json_body=None, response_headers=None, json_checks=None, max_latency_ms=None, timeout=30.0, follow_redirects=True, ssl_context=None, max_bytes=1_048_576)`
   — checks an `http://` or `https://` endpoint or JSON API for reachability, expected HTTP
   status code(s), required `keyword`, forbidden `keyword_absent`, response headers,
   dot-separated JSON fields (`json_checks`), and slow-response SLA (`max_latency_ms`).
   Request headers are never included in check output, and body reads are capped at `max_bytes`.
-- `tls_certificate_check(host, port=443, *, name=None, min_days_remaining=14, min_tls_version="1.2", min_cipher_bits=128, require_alpn=None, timeout=5.0)`
+- `tls_certificate_check(host, port=443, *, name=None, min_days_remaining=14, min_tls_version="1.2", min_cipher_bits=128, require_alpn=None, timeout=30.0)`
   — verifies TLS certificate validity, expiry, minimum TLS version (`"1.2"` or `"1.3"`),
   negotiated cipher bit strength, and optional ALPN protocol (e.g., `"h2"` for HTTP/2).
   Pair with `critical=False` on `add_check()` for early `degraded` expiry warnings.
-- `security_headers_check(url, *, name=None, require_hsts=True, hsts_min_max_age=15_768_000, require_nosniff=True, require_csp=False, require_frame_options=False, require_referrer_policy=False, require_coop=False, require_permissions_policy=False, require_secure_cookies=False, forbidden_headers=(), timeout=10.0)`
+- `security_headers_check(url, *, name=None, require_hsts=True, hsts_min_max_age=15_768_000, require_nosniff=True, require_csp=False, require_frame_options=False, require_referrer_policy=False, require_coop=False, require_permissions_policy=False, require_secure_cookies=False, forbidden_headers=(), timeout=30.0)`
   — verifies OWASP / Mozilla Observatory security headers, HSTS `max-age`, cookie flags (`Secure`, `HttpOnly`, `SameSite`), and absence of leaky/deprecated headers.
-- `https_redirect_check(host, *, path="/", permanent_only=True, timeout=5.0, name=None)`
+- `https_redirect_check(host, *, path="/", permanent_only=True, timeout=30.0, name=None)`
   — verifies plain HTTP redirects cleanly to `https://`.
-- `cors_check(url, *, origin="https://untrusted.example", allow_wildcard=False, timeout=10.0, name=None)`
+- `cors_check(url, *, origin="https://untrusted.example", allow_wildcard=False, timeout=30.0, name=None)`
   — verifies an endpoint does not reflect untrusted CORS origins or expose permissive wildcard CORS.
-- `security_txt_check(host, *, min_days_remaining=14, timeout=5.0, name=None)`
+- `security_txt_check(host, *, min_days_remaining=14, timeout=30.0, name=None)`
   — verifies RFC 9116 `/.well-known/security.txt` contains `Contact:` and a non-expired `Expires:` timestamp.
-- `audit_domain(domain, *, runner=None, min_tls_days=14, min_tls_version="1.2", min_cipher_bits=128, min_domain_days=30, min_security_txt_days=14, timeout=5.0, tags=())`
+- `audit_domain(domain, *, runner=None, min_tls_days=14, min_tls_version="1.2", min_cipher_bits=128, min_domain_days=30, min_security_txt_days=14, timeout=30.0, tags=())`
   — attaches a continuous 8-check production & security audit suite (DNS, HTTPS, TLS, HTTP→HTTPS redirect, security headers, CORS, `security.txt`, RDAP domain expiry) to a runner, `checks.toml` (`type = "audit"`), or `python-healthcheck audit <domain> [--strict]`.
-- `tcp_check(host, port, *, name=None, timeout=3.0, max_latency_ms=None)`
+- `tcp_check(host, port, *, name=None, timeout=30.0, max_latency_ms=None)`
   — checks TCP port reachability and optional connect latency SLA.
-- `udp_check(host, port, *, payload=b"", expected_response=None, expect_response=False, name=None, timeout=3.0, max_bytes=4096)`
+- `udp_check(host, port, *, payload=b"", expected_response=None, expect_response=False, name=None, timeout=30.0, max_bytes=4096)`
   — sends a UDP datagram and optionally validates a response payload.
 - `dns_check(host, *, expected=None, name=None)`
   — verifies DNS resolution and optionally asserts expected IP address(es).
@@ -142,13 +142,13 @@ dependencies:
   — cross-process dead-man's switch checking that a sentinel file exists and was modified recently.
 - `memory_check(*, max_rss_mb, name=None)`
   — verifies process resident memory (RSS) via `resource.getrusage`.
-- `domain_expiry_check(domain, *, min_days_remaining=30, timeout=10.0, rdap_base_url="https://rdap.org/domain/", name=None)`
+- `domain_expiry_check(domain, *, min_days_remaining=30, timeout=30.0, rdap_base_url="https://rdap.org/domain/", name=None)`
   — verifies domain expiration via RDAP over HTTPS.
-- `smtp_check(host, port=587, *, use_tls=True, timeout=5.0, name=None)`
+- `smtp_check(host, port=587, *, use_tls=True, timeout=30.0, name=None)`
   — verifies SMTP connectivity with `smtplib` `NOOP` and optional STARTTLS.
 - `load_checks(path, *, runner=None)`
   — builds checks from a `.toml` or `.json` file (see `skills/python-healthcheck/examples/checks.toml`).
-- `import_cloudflare_zones(api_token, *, include_http=True, include_tls=True, min_days_remaining=14, timeout=10.0)`
+- `import_cloudflare_zones(api_token, *, include_http=True, include_tls=True, min_days_remaining=14, timeout=30.0)`
   — imports active Cloudflare DNS zones as HTTP and/or TLS checks using a read-only API token.
 
 Run one-shot checks from the CLI with `python-healthcheck check https://example.com --keyword ok --tls-days 14` or `python-healthcheck check --config checks.toml`.

@@ -265,7 +265,7 @@ Configure timeouts, concurrency, non-critical checks, and flap dampening on `Che
 health = HealthCheck(
     app,
     "/healthcheck",
-    timeout=2.0,  # Default per-check timeout in seconds
+    timeout=2.0,  # Per-check timeout in seconds (default 30)
     parallel=True,  # Run uncached checks concurrently
     max_workers=4,  # Thread pool cap for parallel sync runs
     failure_threshold=2,  # Consecutive failures before flipping to failed
@@ -275,7 +275,7 @@ health.add_check(database_check, timeout=1.0, failure_threshold=1)
 health.add_check(optional_cache_check, critical=False)
 ```
 
-- **Timeouts:** Exceeding `timeout` fails the check with `TimeoutError` without blocking the runner (non-blocking worker thread shutdown for sync, `asyncio.wait_for` for async).
+- **Timeouts:** Checks time out after 30 seconds by default. Pass `timeout=None` to disable this, or when sync checks rely on connections tied to the calling thread, such as SQLite or Django database connections. Exceeding `timeout` fails the check with a message such as "Check timed out after 2s" (custom exception handlers still receive `TimeoutError`) without blocking the runner (non-blocking worker thread shutdown for sync, `asyncio.wait_for` for async).
 - **Parallel execution:** `parallel=True` runs uncached checks concurrently (`ThreadPoolExecutor` for sync, `asyncio.gather` for async) while keeping deterministic registration and failure-first ordering.
 - **Degraded checks:** Non-critical failures (`critical=False`) report `status: "degraded"` with `degraded_checks` and `summary.degraded`, return `degraded_status` (default `success_status`), and keep Kubernetes probes healthy.
 - **Failure thresholds:** `failure_threshold > 1` absorbs transient failures below the threshold (re-checking on `failed_ttl`) and resets immediately on recovery.

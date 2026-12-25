@@ -231,7 +231,7 @@ def main(argv=None):
     check_cmd.add_argument(
         "--keyword-absent", help="Text that must not appear in the HTTP response body"
     )
-    check_cmd.add_argument("--timeout", type=float, default=10.0, help="Timeout in seconds")
+    check_cmd.add_argument("--timeout", type=float, default=30.0, help="Timeout in seconds")
     check_cmd.add_argument(
         "--tls-days", type=float, help="Minimum TLS certificate days remaining for HTTPS URLs"
     )
@@ -244,7 +244,7 @@ def main(argv=None):
     audit_cmd.add_argument("domain", help="Domain name to audit (e.g. example.com)")
     audit_cmd.add_argument("--tls-days", type=float, default=14.0, help="Min TLS cert days")
     audit_cmd.add_argument("--domain-days", type=float, default=30.0, help="Min domain days")
-    audit_cmd.add_argument("--timeout", type=float, default=5.0, help="Per-check timeout")
+    audit_cmd.add_argument("--timeout", type=float, default=30.0, help="Per-check timeout")
     audit_cmd.add_argument(
         "--strict", action="store_true", help="Exit with code 1 on degraded checks too"
     )

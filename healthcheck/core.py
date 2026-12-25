@@ -6,12 +6,16 @@ import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from concurrent.futures import TimeoutError as FuturesTimeoutError
+from concurrent.futures import wait as wait_for_futures
 from contextlib import contextmanager
 from contextvars import ContextVar, copy_context
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from math import ceil
+
+DEFAULT_TIMEOUT = 30.0
+# Lets a built-in check report its own timeout, with details, before the runner stops it.
+_TIMEOUT_MARGIN = 1.0
 
 _authorized_check = ContextVar("authorized_healthcheck", default=None)
 
@@ -43,6 +47,13 @@ def _sort_key(result):
     if not result["passed"]:
         return 0 if result.get("critical", True) else 1
     return 2
+
+
+class _RunnerTimeout(Exception):
+    """The runner stopped waiting. A check's own TimeoutError never becomes one."""
+
+    def __init__(self, timeout):
+        super().__init__(f"Check timed out after {timeout:g}s")
 
 
 def basic_exception_handler(_, e):
@@ -153,7 +164,7 @@ class CheckRunner:
         log_on_failure=True,
         exception_handler=basic_exception_handler,
         details_password=None,
-        timeout=None,
+        timeout=DEFAULT_TIMEOUT,
         parallel=False,
         max_workers=None,
         failure_threshold=1,
@@ -263,6 +274,15 @@ class CheckRunner:
 
     def _options_for(self, checker):
         return self._options.get(checker.__name__, _CheckOptions())
+
+    def _timeout_for(self, checker, options):
+        if options.timeout is not None:
+            return options.timeout
+        own = getattr(checker, "_timeout", None)
+        # A built-in check may outlast the default, never a limit the caller chose.
+        if self.timeout == DEFAULT_TIMEOUT and own is not None:
+            return max(self.timeout, own + _TIMEOUT_MARGIN)
+        return self.timeout
 
     def _select_checkers(self, tags=None):
         if tags is None:
@@ -408,6 +428,11 @@ class CheckRunner:
     def _exception(self, checker, exc, diagnostic, log_on_failure):
         if log_on_failure and not self.details_protected:
             self._logger().exception("Health check %s raised an exception", checker.__name__)
+        if isinstance(exc, _RunnerTimeout):
+            # This message is ours, so unlike other errors it cannot leak check details.
+            if self.exception_handler is basic_exception_handler:
+                return False, f"TimeoutError: {exc}" if diagnostic else str(exc)
+            return self.exception_handler(checker, TimeoutError)
         if diagnostic and self.exception_handler is basic_exception_handler:
             return False, f"{type(exc).__name__}: {exc}"
         # Existing exception handlers receive the exception class.
@@ -419,10 +444,11 @@ class CheckRunner:
         executor = ThreadPoolExecutor(max_workers=1)
         timed_out = False
         try:
-            return executor.submit(copy_context().run, checker).result(timeout=timeout)
-        except FuturesTimeoutError as exc:
-            timed_out = True
-            raise TimeoutError(f"Check timed out after {timeout:g}s") from exc
+            future = executor.submit(copy_context().run, checker)
+            timed_out = not wait_for_futures([future], timeout=timeout).done
+            if timed_out:
+                raise _RunnerTimeout(timeout)
+            return future.result()
         finally:
             executor.shutdown(wait=not timed_out, cancel_futures=timed_out)
 
@@ -437,15 +463,25 @@ class CheckRunner:
 
         if timeout is None:
             return await invoke()
+
+        async def capture_own_timeout():
+            try:
+                return await invoke(), None
+            except (TimeoutError, asyncio.TimeoutError) as exc:
+                return None, exc
+
         try:
-            return await asyncio.wait_for(invoke(), timeout=timeout)
+            value, error = await asyncio.wait_for(capture_own_timeout(), timeout=timeout)
         except (TimeoutError, asyncio.TimeoutError) as exc:
-            raise TimeoutError(f"Check timed out after {timeout:g}s") from exc
+            raise _RunnerTimeout(timeout) from exc
+        if error is not None:
+            raise error
+        return value
 
     def _run_check(self, checker, success_ttl, log_on_failure, *, diagnostic=False):
         start = time.perf_counter()
         options = self._options_for(checker)
-        timeout = self.timeout if options.timeout is None else options.timeout
+        timeout = self._timeout_for(checker, options)
         try:
             value = self._call_sync(checker, timeout)
             if inspect.isawaitable(value):
@@ -462,7 +498,7 @@ class CheckRunner:
     async def _run_async(self, checker, success_ttl, log_on_failure, *, diagnostic=False):
         start = time.perf_counter()
         options = self._options_for(checker)
-        timeout = self.timeout if options.timeout is None else options.timeout
+        timeout = self._timeout_for(checker, options)
         try:
             passed, output = await self._call_async(checker, timeout)
         except Exception as exc:

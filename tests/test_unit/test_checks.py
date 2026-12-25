@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import io
 import json
 import os
@@ -19,6 +20,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from healthcheck import CheckRunner
+from healthcheck import checks as checks_module
 from healthcheck.checks import (
     _NoRedirectHandler,
     audit_domain,
@@ -1029,3 +1031,16 @@ def test_security_txt_and_audit_domain(monkeypatch):
     assert host_runner._options["host_disk"].group.startswith("Host audit · ")
     assert host_runner._options["host_memory_rss"].critical is False
     assert len(audit_host()) == 2
+
+
+def test_builtin_timeouts_default_to_30_seconds():
+    defaults = {
+        name: inspect.signature(func).parameters["timeout"].default
+        for name, func in vars(checks_module).items()
+        if inspect.isfunction(func)
+        and func.__module__ == checks_module.__name__
+        and not name.startswith("_")
+        and "timeout" in inspect.signature(func).parameters
+    }
+    assert len(defaults) == 12
+    assert set(defaults.values()) == {30.0}

@@ -3,6 +3,7 @@
 import json
 import socket
 
+from .core import DEFAULT_TIMEOUT
 from .core import CheckRunner as CheckRunner
 from .core import basic_exception_handler as basic_exception_handler
 from .core import check_reduce as check_reduce
@@ -45,7 +46,7 @@ class HealthCheck(CheckRunner):
         cache: bool = True,
         subdomain: str | None = None,
         observers=(),
-        timeout: float | None = None,
+        timeout: float | None = DEFAULT_TIMEOUT,
         parallel: bool = False,
         max_workers: int | None = None,
         failure_threshold: int = 1,
