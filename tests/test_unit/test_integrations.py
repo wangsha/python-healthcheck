@@ -357,7 +357,11 @@ def test_degraded_http_status_and_dashboard(framework):
 
 @pytest.mark.parametrize("framework", ["flask", "fastapi", "django"])
 def test_ietf_health_json_representation(framework):
-    health = HealthCheck(details_password="fixture", log_on_failure=False)
+    health = HealthCheck(
+        details_password="fixture",
+        application=lambda: {"PROJECT": "orders", "VERSION": "1.6.0"},
+        log_on_failure=False,
+    )
     health.add_check(lambda: (True, "ok"))
 
     def optional_cache():
@@ -405,5 +409,7 @@ def test_ietf_health_json_representation(framework):
     assert status == 200
     assert ctype == "application/health+json"
     assert body["status"] == "warn"
+    assert body["version"] == "1.6.0"
+    assert body["serviceId"] == "orders"
     assert body["checks"]["optional_cache"][0]["status"] == "warn"
     assert body["checks"]["optional_cache"][0]["output"] == "Password required"

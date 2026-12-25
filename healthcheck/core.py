@@ -108,7 +108,7 @@ def _utc_timestamp(seconds):
 _IETF_STATUS = {"success": "pass", "degraded": "warn", "failure": "fail"}
 
 
-def format_health_json(results):
+def format_health_json(results, *, version=None, service_id=None):
     """Format results as an IETF application/health+json document."""
     snapshot = format_results(results)
     checks = {}
@@ -122,10 +122,13 @@ def format_health_json(results):
             "output": row["output"],
         }
         checks.setdefault(row["checker"], []).append(entry)
-    return {
-        "status": _IETF_STATUS[snapshot["status"]],
-        "checks": checks,
-    }
+    document = {"status": _IETF_STATUS[snapshot["status"]]}
+    if version is not None:
+        document["version"] = str(version)
+    if service_id is not None:
+        document["serviceId"] = str(service_id)
+    document["checks"] = checks
+    return document
 
 
 def check_reduce(passed, result):

@@ -169,11 +169,13 @@ def _response(health, results, media, *, flask=False):
         return render_html(health, results), status, headers
     if media == "application/health+json":
         headers["Content-Type"] = "application/health+json"
-        return (
-            current_web().dumps(format_health_json(results), sort_keys=False),
-            status,
-            headers,
+        metadata = health.application() if health.application else {}
+        payload = format_health_json(
+            results,
+            version=metadata.get("VERSION"),
+            service_id=metadata.get("PROJECT"),
         )
+        return current_web().dumps(payload, sort_keys=False), status, headers
     if handler is _json_response and health.application:
         handler = health.json_response
     if handler == health.json_response:
