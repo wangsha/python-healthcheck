@@ -32,7 +32,7 @@ monitors and a self-contained dashboard to browsers.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-light.png">
-  <img src="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-light.png" alt="Service health dashboard showing a payment gateway timeout and passing PostgreSQL and Redis checks." width="100%">
+  <img src="https://raw.githubusercontent.com/wangsha/python-healthcheck/main/docs7/images/dashboard-light.png" alt="Service health dashboard showing a failing dependency group, a domain audit with an expiring certificate, and a passing host audit." width="100%">
 </picture>
 
 ## Features

@@ -4,7 +4,8 @@ from unittest.mock import Mock, create_autospec
 import pytest
 from flask import Flask
 
-from healthcheck import cli
+from healthcheck import CheckRunner, cli
+from healthcheck.checks import audit_domain, audit_host
 
 
 def test_demo_server(monkeypatch, capsys):
@@ -22,7 +23,11 @@ def test_demo_server(monkeypatch, capsys):
         assert client.get(path, headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
     response = client.get("/", follow_redirects=True)
     assert response.status_code == 500
-    assert response.json["failed_checks"] == ["payment_gateway_check"]
+    assert response.json["failed_checks"] == [
+        "payment_gateway_check",
+        "api_example_com_tls",
+    ]
+    assert response.json["degraded_checks"] == ["api_example_com_security_txt"]
     assert response.json["application"]["VERSION"] == version("python-healthcheck")
     assert b"Upstream request timed out" not in response.data
     unlocked = client.get(
@@ -31,7 +36,25 @@ def test_demo_server(monkeypatch, capsys):
     assert b"Upstream request timed out" in unlocked.data
     healthy = client.get("/healthy")
     assert healthy.status_code == 200
-    assert healthy.json["summary"]["passed"] == 3
+    assert healthy.json["summary"]["passed"] == 13
+
+
+def test_demo_audits_mirror_the_real_suites():
+    def registered(runner):
+        return {
+            check.__name__: (
+                runner._options_for(check).critical,
+                runner._options_for(check).tags,
+            )
+            for check in runner.checkers
+        }
+
+    demo, real = CheckRunner(), CheckRunner()
+    cli.add_demo_checks(demo, healthy=True)
+    audit_domain("api.example.com", runner=real)
+    audit_host(runner=real)
+    simulated = registered(demo)
+    assert {name: simulated.get(name) for name in registered(real)} == registered(real)
 
 
 def test_demo_blocks_writes_even_on_a_registered_route():

@@ -4,12 +4,7 @@ import shutil
 from pathlib import Path
 
 from healthcheck import HealthCheck, discover_version
-from healthcheck.cli import (
-    healthy_gateway_check,
-    payment_gateway_check,
-    postgres_check,
-    redis_cache_check,
-)
+from healthcheck.cli import add_demo_checks
 from healthcheck.dashboard import render_html
 
 DOCS7_URL = "https://wangsha-python-healthcheck.docs7.io/"
@@ -20,18 +15,6 @@ CONTEXT7_WIDGET = (
 
 
 def render(healthy, *, embedded=False):
-    def payment_check():
-        return healthy_gateway_check() if healthy else payment_gateway_check()
-
-    def tls_expiry_check():
-        if healthy:
-            return True, {"host": "api.example.com", "days_remaining": 74.0}
-        return False, {
-            "host": "api.example.com",
-            "days_remaining": 11.0,
-            "reason": "Certificate expires in 11.0 days (minimum 30 days)",
-        }
-
     health = HealthCheck(
         application=lambda: {
             "PROJECT": "python-healthcheck",
@@ -42,13 +25,10 @@ def render(healthy, *, embedded=False):
         },
         log_on_failure=False,
     )
-    health.add_check(postgres_check, tags=["db"])
-    health.add_check(redis_cache_check, tags=["cache"])
-    health.add_check(payment_check, tags=["api", "payments"])
-    health.add_check(tls_expiry_check, critical=False, tags=["api", "tls"])
+    add_demo_checks(health, healthy=healthy)
     page = render_html(health, health.run_fresh().values())
     target, action = (
-        ("./", "Simulate payment outage") if healthy else ("healthy.html", "Restore payments")
+        ("./", "Simulate an outage") if healthy else ("healthy.html", "Restore service")
     )
     if embedded and healthy:
         target = "dashboard.html"

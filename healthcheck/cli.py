@@ -50,6 +50,78 @@ def healthy_gateway_check():
     return True, "Gateway reachable"
 
 
+def _simulated(name, seconds, passed, output):
+    def check():
+        time.sleep(seconds)
+        return passed, output
+
+    check.__name__ = name
+    return check
+
+
+def add_demo_checks(health, *, healthy):
+    """Register simulated dependencies and audits. Nothing here uses the network."""
+    health.add_check(postgres_check, tags=["db"], group="Dependencies")
+    health.add_check(redis_cache_check, tags=["cache"], group="Dependencies")
+    health.add_check(
+        healthy_gateway_check if healthy else payment_gateway_check,
+        tags=["api", "payments"],
+        group="Dependencies",
+    )
+
+    # These mirror the names, criticality, tags and output of the real audit_domain()
+    # and audit_host() suites.
+    host = "api.example.com"
+    url = f"https://{host}"
+    tls = {
+        "host": host,
+        "port": 443,
+        "days_remaining": 74.0 if healthy else 6.0,
+        "tls_version": "TLSv1.3",
+    }
+    security_txt = {
+        "url": f"{url}/.well-known/security.txt",
+        "days_remaining": 180.0 if healthy else 3.0,
+    }
+    if not healthy:
+        tls["reason"] = "Certificate expires in 6.0 days (minimum 14 days)"
+        tls["recommendation"] = (
+            "Renew the TLS certificate and verify automated renewal (e.g. ACME/cert-manager)."
+        )
+        security_txt["reason"] = "security.txt expires in 3.0 days (minimum 14 days)"
+        security_txt["recommendation"] = (
+            "Update the Expires timestamp in /.well-known/security.txt."
+        )
+    domain_audit = [
+        ("dns", 0.004, True, {"host": host, "addresses": ["192.0.2.10"]}, True, ["dns"]),
+        ("https", 0.021, True, {"url": url, "status_code": 200}, True, ["http"]),
+        ("tls", 0.018, healthy, tls, True, ["tls", "security"]),
+        ("https_redirect", 0.009, True, {"status_code": 301}, False, ["security"]),
+        ("security_headers", 0.016, True, {"url": url}, False, ["security"]),
+        ("cors", 0.014, True, {"url": url}, False, ["security"]),
+        ("security_txt", 0.011, healthy, security_txt, False, ["security"]),
+        ("domain_expiry", 0.028, True, {"days_remaining": 212.0}, False, ["domain"]),
+    ]
+    for name, seconds, passed, output, critical, tags in domain_audit:
+        health.add_check(
+            _simulated(f"api_example_com_{name}", seconds, passed, output),
+            critical=critical,
+            tags=tags,
+            group=f"Domain audit · {host}",
+        )
+    host_audit = [
+        ("host_disk", {"path": "/", "free_percent": 61.4}, True),
+        ("host_memory_rss", {"rss_mb": 148.2, "max_rss_mb": 512.0}, False),
+    ]
+    for name, output, critical in host_audit:
+        health.add_check(
+            _simulated(name, 0.001, True, output),
+            critical=critical,
+            tags=["host", "system"],
+            group="Host audit · orders-01",
+        )
+
+
 def create_demo(password=None):
     from flask import Flask, abort, redirect, request
 
@@ -69,21 +141,21 @@ def create_demo(password=None):
     def index():
         return redirect("/healthcheck")
 
-    HealthCheck(
+    failing = HealthCheck(
         app,
         "/healthcheck",
         application=application,
-        checkers=[postgres_check, redis_cache_check, payment_gateway_check],
         details_password=password or secrets.token_urlsafe(16),
         log_on_failure=False,
     )
-    HealthCheck(
+    add_demo_checks(failing, healthy=False)
+    passing = HealthCheck(
         app,
         "/healthy",
         endpoint="healthy",
         application=application,
-        checkers=[postgres_check, redis_cache_check, healthy_gateway_check],
     )
+    add_demo_checks(passing, healthy=True)
     return app
 
 

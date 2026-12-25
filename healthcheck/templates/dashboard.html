@@ -73,7 +73,7 @@ label:has(:checked) {color:var(--ink);border-color:var(--mint)}
 label:has(:disabled) {opacity:.55;cursor:default}
 input[type=radio] {position:absolute;width:1px;height:1px;opacity:0}
 label:has(:focus-visible) {outline:2px solid var(--green)}
-main:has(#failed:checked) .ok,main:has(#failed:checked) .warn,main:has(#degraded:checked) .ok,main:has(#degraded:checked) .bad,main:has(#passed:checked) .bad,main:has(#passed:checked) .warn {display:none}
+main:has(#failed:checked) .check:not(.bad),main:has(#degraded:checked) .check:not(.warn),main:has(#passed:checked) .check:not(.ok) {display:none}
 .tag-bar {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--edge)}
 .tag-bar label {padding:4px 10px;border:1px solid var(--edge);border-radius:999px;color:var(--muted)}
 .tag-bar label:has(:checked) {color:var(--bg);background:var(--ink);border-color:var(--ink)}
@@ -169,7 +169,7 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
 @media(max-width:540px) {
   .brand {font-size:12px;gap:8px}
   .actions {gap:10px}
-  a {font-size:0;padding:0 10px;gap:0}
+  .actions a {font-size:0;padding:0 10px;gap:0}
   .grid {gap:8px;grid-template-columns:auto auto 1fr 14px}
   .grid time {grid-column:3/5;justify-self:end}
   .expires {grid-column:1/5;justify-self:start;display:none}
@@ -413,12 +413,17 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     const options = Array.from(filters.querySelectorAll("input"));
     const active = options.find(input => !input.disabled && input.value === selectedFilter);
     (active || options[0]).checked = true;
-    filters.addEventListener("change", event => remember("filter", event.target.value));
+    filters.addEventListener("change", event => {
+      remember("filter", event.target.value);
+      applyRowFilters();
+    });
 
     const tagFilters = document.getElementById("tag-filters");
     const searchInput = document.getElementById("check-search");
     let currentTag = "";
+    const statusClass = {failed: "bad", degraded: "warn", passed: "ok"};
     const applyRowFilters = () => {
+      const status = statusClass[filters.querySelector(":checked").value];
       const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
       for (const row of document.querySelectorAll(".check")) {
         const rowTags = (row.dataset.tags || "").split(" ").filter(Boolean);
@@ -429,9 +434,10 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
         row.hidden = !(tagMatch && searchMatch);
       }
       for (const grp of document.querySelectorAll("details.group")) {
-        const visible = Array.from(grp.querySelectorAll(".check")).some(r => !r.hidden);
+        const visible = Array.from(grp.querySelectorAll(".check"))
+          .some(row => !row.hidden && (!status || row.classList.contains(status)));
         grp.hidden = !visible;
-        if (visible && (currentTag || query)) grp.open = true;
+        if (visible && (currentTag || query || status)) grp.open = true;
       }
     };
     if (tagFilters) {
@@ -476,8 +482,10 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
       } else if (saved !== null) {
         remember(key, status + (section.open ? "open" : "closed"));
       }
-      section.addEventListener("toggle", () => {
-        remember(key, status + (section.open ? "open" : "closed"));
+      // Remember only what the user toggles, not groups opened by a filter.
+      // The click fires before the section changes state.
+      section.querySelector("summary").addEventListener("click", () => {
+        remember(key, status + (section.open ? "closed" : "open"));
       });
     }
 
