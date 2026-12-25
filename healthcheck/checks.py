@@ -80,6 +80,14 @@ def _lookup_json_path(data, path):
     return True, current
 
 
+def _tls_context():
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    return context
+
+
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -102,7 +110,7 @@ def http_check(
     max_latency_ms: float | None = None,
     timeout: float = 10.0,
     follow_redirects: bool = True,
-    verify_tls: bool = True,
+    ssl_context: ssl.SSLContext | None = None,
     max_bytes: int = 1_048_576,
 ):
     """Create a health check for an HTTP(S) or JSON API endpoint."""
@@ -138,9 +146,7 @@ def http_check(
 
     def check():
         start = time.perf_counter()
-        context = (
-            ssl.create_default_context() if verify_tls else ssl._create_unverified_context()
-        )
+        context = ssl_context if ssl_context is not None else _tls_context()
         handlers = [urllib.request.HTTPSHandler(context=context)]
         if not follow_redirects:
             handlers.append(_NoRedirectHandler())
@@ -225,7 +231,7 @@ def tls_certificate_check(
     check_name = _validate_name(name, f"tls_{_slug(host)}")
 
     def check():
-        context = ssl.create_default_context()
+        context = _tls_context()
         try:
             with (
                 socket.create_connection((host, port), timeout=timeout_s) as sock,
@@ -576,7 +582,7 @@ def domain_expiry_check(
         req = urllib.request.Request(endpoint, headers={"Accept": "application/rdap+json"})
         try:
             with urllib.request.urlopen(
-                req, timeout=timeout_s, context=ssl.create_default_context()
+                req, timeout=timeout_s, context=_tls_context()
             ) as response:
                 data = json.loads(response.read(1_048_576).decode("utf-8", errors="replace"))
         except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
@@ -634,7 +640,7 @@ def smtp_check(
         try:
             with smtplib.SMTP(host, port, timeout=timeout_s) as client:
                 if use_tls:
-                    client.starttls(context=ssl.create_default_context())
+                    client.starttls(context=_tls_context())
                 code, _ = client.noop()
         except (smtplib.SMTPException, ssl.SSLError, TimeoutError, OSError) as exc:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
@@ -673,15 +679,18 @@ _RUNNER_KEYS = {"critical", "failure_threshold", "tags"}
 
 
 def _read_config(path: Path):
-    text = path.read_text(encoding="utf-8")
-    suffix = path.suffix.lower()
+    if ".." in path.parts:
+        raise ValueError("Config path must not contain parent directory traversal ('..')")
+    resolved = path.resolve(strict=True)
+    suffix = resolved.suffix.lower()
+    if suffix not in {".toml", ".json"}:
+        raise ValueError("Config file must have a .toml or .json extension")
+    text = resolved.read_text(encoding="utf-8")
     if suffix == ".json":
         return json.loads(text)
-    if suffix == ".toml":
-        from .version import tomllib
+    from .version import tomllib
 
-        return tomllib.loads(text)
-    raise ValueError("Config file must have a .toml or .json extension")
+    return tomllib.loads(text)
 
 
 def load_checks(path: str | os.PathLike[str], *, runner=None):
@@ -742,9 +751,7 @@ def import_cloudflare_zones(
                 "Accept": "application/json",
             },
         )
-        with urllib.request.urlopen(
-            req, timeout=timeout_s, context=ssl.create_default_context()
-        ) as response:
+        with urllib.request.urlopen(req, timeout=timeout_s, context=_tls_context()) as response:
             data = json.loads(response.read(4_194_304).decode("utf-8", errors="replace"))
         if not data.get("success"):
             raise RuntimeError("Cloudflare API returned an error response")

@@ -197,7 +197,7 @@ def test_http_check_status_keywords_api_and_latency(monkeypatch):
     assert passed is True
     assert output["status_code"] == 302
 
-    # Custom headers sent, never leaked in output; verify_tls=False path; raw str body
+    # Custom headers sent, never leaked in output; custom ssl_context path; raw str body
     passed, output = http_check(
         "https://api.example.com/auth",
         method="POST",
@@ -205,7 +205,7 @@ def test_http_check_status_keywords_api_and_latency(monkeypatch):
         expected_status=range(200, 300),
         headers={"Authorization": "Bearer secret"},
         keyword="authorized",
-        verify_tls=False,
+        ssl_context=ssl.create_default_context(),
     )()
     assert passed is True
     assert "secret" not in str(output)
@@ -683,6 +683,9 @@ def test_load_checks_toml_json_and_add_checks(tmp_path):
     assert len(bulk_runner.run(tags="system")["results"]) == 2
 
     # Error cases
+    with pytest.raises(ValueError, match="traversal"):
+        load_checks(tmp_path / ".." / "checks.toml")
+
     bad_ext = tmp_path / "checks.yaml"
     bad_ext.write_text("checks: []")
     with pytest.raises(ValueError, match="toml or .json"):

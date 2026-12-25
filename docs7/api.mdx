@@ -107,7 +107,7 @@ See [Shared Redis cache](/operations#shared-redis-cache).
 `healthcheck.checks` provides stdlib-only check factories with zero extra
 dependencies:
 
-- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, body=None, json_body=None, response_headers=None, json_checks=None, max_latency_ms=None, timeout=10.0, follow_redirects=True, verify_tls=True, max_bytes=1_048_576)`
+- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, body=None, json_body=None, response_headers=None, json_checks=None, max_latency_ms=None, timeout=10.0, follow_redirects=True, ssl_context=None, max_bytes=1_048_576)`
   — checks an `http://` or `https://` endpoint or JSON API for reachability, expected HTTP
   status code(s), required `keyword`, forbidden `keyword_absent`, response headers,
   dot-separated JSON fields (`json_checks`), and slow-response SLA (`max_latency_ms`).
