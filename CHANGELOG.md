@@ -1,5 +1,16 @@
 # Healthcheck Changelog
 
+## [2.0.0](https://github.com/wangsha/python-healthcheck/compare/v1.5.0...v2.0.0) (2026-12-25)
+
+
+### ⚠ BREAKING CHANGES
+
+* CheckRunner, HealthCheck and KubernetesProbes default to timeout=30.0 instead of None, so sync checks run in a worker thread. Pass timeout=None to restore the previous behavior, for example when checks share a SQLite connection or reuse Django database connections.
+
+### Features
+
+* add built-in stdlib checks, TOML/JSON loader, IETF health+json, tags, hooks, and dashboard UI updates ([#13](https://github.com/wangsha/python-healthcheck/issues/13)) ([6561201](https://github.com/wangsha/python-healthcheck/commit/656120107114ef2bbab3f5f4943b302a3c307c86))
+
 ## [1.5.0](https://github.com/wangsha/python-healthcheck/compare/v1.4.5...v1.5.0) (2026-12-24)
 
 
