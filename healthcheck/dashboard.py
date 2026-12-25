@@ -106,13 +106,18 @@ def snapshot(healthcheck, results):
     return data
 
 
-def _grouped_results(results):
-    has_groups = any(item.get("group") for item in results)
-    if not has_groups:
+def _grouped_results(healthcheck, results):
+    options = getattr(healthcheck, "_options", {})
+
+    def group_of(item):
+        opt = options.get(item["checker"])
+        return opt.group if opt is not None else None
+
+    if not any(group_of(item) for item in results):
         return [{"name": None, "checks": results}]
     buckets = {}
     for item in results:
-        name = item.get("group") or "Other"
+        name = group_of(item) or "Other"
         buckets.setdefault(name, []).append(item)
     return [
         {
@@ -140,7 +145,7 @@ def render_html(healthcheck, results):
         nonce=healthcheck.nonce() if healthcheck.nonce else None,
         longest=max((item["duration_ms"] or 0 for item in data["results"]), default=0),
         tags=tags,
-        groups=_grouped_results(data["results"]),
+        groups=_grouped_results(healthcheck, data["results"]),
     )
 
 

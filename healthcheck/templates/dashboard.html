@@ -85,10 +85,13 @@ main:has(#failed:checked) .ok,main:has(#failed:checked) .warn,main:has(#degraded
 .raw-actions {display:flex;justify-content:flex-end;padding-top:8px}
 #copy-json {padding:6px 11px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);font:11px var(--mono);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
 #copy-json:hover {border-color:var(--ink)}
-.group {margin-top:20px}
-.group-head {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--edge)}
-.group-head h3 {margin:0;font:500 13px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
-.group-stats {display:flex;gap:10px;font:11px/1.4 var(--mono);text-transform:uppercase;color:var(--muted)}
+.group {margin-top:14px;border:1px solid var(--edge);border-radius:4px}
+.group-head {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;cursor:pointer}
+.group-title {display:flex;align-items:center;gap:10px}
+.group-head h3 {margin:0;font:600 13px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.group-stats {display:flex;align-items:center;gap:12px;font:11px/1.4 var(--mono);text-transform:uppercase;color:var(--muted)}
+.group-body {border-top:1px solid var(--edge);padding:0 16px 4px 22px;border-left:2px solid var(--edge);margin-left:16px}
+.group-body .check:first-of-type {border-top:0}
 .group[hidden],.check[hidden] {display:none}
 .grid {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 96px 180px 112px 85px 14px;gap:12px;padding:15px 0}
 .labels {padding-block:12px}
@@ -286,7 +289,7 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
   <article>
     <div class="grid labels"><span>Check name</span><span>Status</span><span>Duration</span><span id="checked-label">Checked UTC</span><span>Expires in</span></div>
     {% for grp in groups %}
-    {% if grp.name %}<section class="group"><div class="group-head"><h3>{{ grp.name }}</h3><span class="group-stats">{% if grp.failed %}<span class="failure">{{ grp.failed }} failed</span>{% endif %}{% if grp.degraded %}<span class="degraded">{{ grp.degraded }} degraded</span>{% endif %}<span class="success">{{ grp.passed }}/{{ grp.checks|length }} passed</span></span></div>{% endif %}
+    {% if grp.name %}<details class="group {{ 'bad' if grp.failed else ('warn' if grp.degraded else 'ok') }}" {{ 'open' if grp.failed or grp.degraded }} data-section="group:{{ grp.name }}"><summary class="group-head"><span class="group-title">{{ arrow() }}<span class="badge {{ 'failure' if grp.failed else ('degraded' if grp.degraded else 'success') }}"></span><h3>{{ grp.name }}</h3></span><span class="group-stats">{% if grp.failed %}<span class="failure">{{ grp.failed }} failed</span>{% endif %}{% if grp.degraded %}<span class="degraded">{{ grp.degraded }} degraded</span>{% endif %}<span class="success">{{ grp.passed }}/{{ grp.checks|length }} passed</span></span></summary><div class="group-body">{% endif %}
     {% for item in grp.checks %}
     <details class="check {{ 'ok' if item.passed else ('warn' if item.degraded else 'bad') }}" {{ 'open' if not item.passed }} data-section="check:{{ item.checker }}"{% if item.tags %} data-tags="{{ item.tags|join(' ') }}"{% endif %}>
       <summary class="grid">
@@ -304,7 +307,7 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
       <div class="output"><small>Output</small><pre>{{ item.output if item.output is string else item.output|tojson(indent=2) }}</pre></div>
     </details>
     {% endfor %}
-    {% if grp.name %}</section>{% endif %}
+    {% if grp.name %}</div></details>{% endif %}
     {% endfor %}
   </article>
   {% if metadata %}
@@ -422,8 +425,10 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
         const searchMatch = !query || text.includes(query);
         row.hidden = !(tagMatch && searchMatch);
       }
-      for (const grp of document.querySelectorAll("section.group")) {
-        grp.hidden = !Array.from(grp.querySelectorAll(".check")).some(r => !r.hidden);
+      for (const grp of document.querySelectorAll("details.group")) {
+        const visible = Array.from(grp.querySelectorAll(".check")).some(r => !r.hidden);
+        grp.hidden = !visible;
+        if (visible && (currentTag || query)) grp.open = true;
       }
     };
     if (tagFilters) {

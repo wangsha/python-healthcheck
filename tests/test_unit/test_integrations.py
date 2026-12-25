@@ -347,7 +347,7 @@ def test_degraded_http_status_and_dashboard(framework):
     assert j_body["status"] == "degraded"
     assert j_body["degraded_checks"] == ["optional_cache"]
     assert j_body["results"][0]["tags"] == ["<script>t", "cache"]
-    assert j_body["results"][0]["group"] == "Cache"
+    assert "group" not in j_body["results"][0]
     assert j_body["results"][0]["output"] == "Password required"
     assert h_status == 207
     assert "Degraded" in h_body
