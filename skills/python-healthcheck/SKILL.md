@@ -44,10 +44,12 @@ description: Add, troubleshoot or review Python service health checks with pytho
 
 Use `healthcheck.checks` (stdlib-only, zero extra deps) instead of hand-rolling
 common monitors: `http_check` (status, `keyword`, `keyword_absent`, `json_body`,
-`response_headers`, `json_checks`, `max_latency_ms`), `tls_certificate_check`,
-`tcp_check`, `udp_check`, `dns_check`, `domain_expiry_check`, `smtp_check`,
-`disk_space_check`, `memory_check`, `event_loop_lag_check`, `heartbeat_check`,
-`file_freshness_check`, `load_checks`, and `import_cloudflare_zones`.
+`response_headers`, `json_checks`, `expected_http_version`, `max_latency_ms`),
+`tls_certificate_check` (expiry, `min_tls_version`, `min_cipher_bits`, `require_alpn`),
+`security_headers_check`, `https_redirect_check`, `cors_check`, `security_txt_check`,
+`audit_domain`, `tcp_check`, `udp_check`, `dns_check`, `domain_expiry_check`,
+`smtp_check`, `disk_space_check`, `memory_check`, `event_loop_lag_check`,
+`heartbeat_check`, `file_freshness_check`, `load_checks`, and `import_cloudflare_zones`.
 
 Configure `timeout`, `parallel=True`, `failure_threshold`, `tags`, and
 `on_status_change` on `CheckRunner`/`HealthCheck` or `add_check`/`add_checks`.

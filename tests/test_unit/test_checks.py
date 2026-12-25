@@ -21,6 +21,8 @@ import pytest
 from healthcheck import CheckRunner
 from healthcheck.checks import (
     _NoRedirectHandler,
+    audit_domain,
+    cors_check,
     disk_space_check,
     dns_check,
     domain_expiry_check,
@@ -28,9 +30,12 @@ from healthcheck.checks import (
     file_freshness_check,
     heartbeat_check,
     http_check,
+    https_redirect_check,
     import_cloudflare_zones,
     load_checks,
     memory_check,
+    security_headers_check,
+    security_txt_check,
     smtp_check,
     tcp_check,
     tls_certificate_check,
@@ -39,9 +44,16 @@ from healthcheck.checks import (
 
 
 class _FakeResponse:
-    def __init__(self, status: int, body: bytes, headers: dict[str, str] | None = None):
+    def __init__(
+        self,
+        status: int,
+        body: bytes,
+        headers: dict[str, str] | None = None,
+        version: int = 11,
+    ):
         self.status = status
         self.headers = headers or {}
+        self.version = version
         self._buf = io.BytesIO(body)
 
     def read(self, n=-1):
@@ -73,6 +85,8 @@ def test_http_check_validation():
             http_check("https://example.com", max_latency_ms=bad_timeout)
     with pytest.raises(ValueError):
         http_check("https://example.com", body="raw", json_body={"a": 1})
+    with pytest.raises(ValueError):
+        http_check("https://example.com", expected_http_version="2.0")
     for bad_bytes in (0, -10, False, "100"):
         with pytest.raises(ValueError):
             http_check("https://example.com", max_bytes=bad_bytes)
@@ -133,12 +147,17 @@ def test_http_check_status_keywords_api_and_latency(monkeypatch):
     # Verify _NoRedirectHandler suppresses redirects
     assert _NoRedirectHandler().redirect_request(None, None, 302, "Found", {}, "/ok") is None
 
-    # Basic status check + default name
-    basic = http_check("https://api.example.com/ok")
+    # Basic status check + default name + http_version assertion
+    basic = http_check("https://api.example.com/ok", expected_http_version="1.1")
     assert basic.__name__ == "http_api_example_com"
     passed, output = basic()
     assert passed is True
     assert output["status_code"] == 200
+    assert output["http_version"] == "1.1"
+
+    passed, output = http_check("https://api.example.com/ok", expected_http_version="1.0")()
+    assert passed is False
+    assert "Expected HTTP/1.0" in output["reason"]
 
     # Status mismatch
     failing = http_check("https://api.example.com/error", name="api_error")
@@ -277,6 +296,12 @@ def test_tls_certificate_check_validation():
         with pytest.raises(ValueError):
             tls_certificate_check("example.com", min_days_remaining=bad_days)
     with pytest.raises(ValueError):
+        tls_certificate_check("example.com", min_tls_version="1.0")
+    with pytest.raises(ValueError):
+        tls_certificate_check("example.com", min_cipher_bits=0)
+    with pytest.raises(ValueError):
+        tls_certificate_check("example.com", require_alpn=" ")
+    with pytest.raises(ValueError):
         tls_certificate_check("example.com", timeout=0)
     with pytest.raises(ValueError):
         tls_certificate_check("example.com", name=" ")
@@ -287,6 +312,10 @@ def test_tls_certificate_check_expiry_and_errors(monkeypatch):
     cert_date = future.strftime("%b %d %H:%M:%S %Y GMT")
 
     class FakeTLSSocket:
+        def __init__(self, cipher=("TLS_AES_256_GCM_SHA384", "TLSv1.3", 256), alpn="h2"):
+            self._cipher = cipher
+            self._alpn = alpn
+
         def __enter__(self):
             return self
 
@@ -295,6 +324,15 @@ def test_tls_certificate_check_expiry_and_errors(monkeypatch):
 
         def getpeercert(self):
             return {"notAfter": cert_date}
+
+        def version(self):
+            return "TLSv1.3"
+
+        def cipher(self):
+            return self._cipher
+
+        def selected_alpn_protocol(self):
+            return self._alpn
 
     class FakeSocket:
         def __enter__(self):
@@ -308,12 +346,36 @@ def test_tls_certificate_check_expiry_and_errors(monkeypatch):
     monkeypatch.setattr(ssl, "create_default_context", lambda: fake_ctx)
     monkeypatch.setattr("socket.create_connection", lambda addr, timeout: FakeSocket())
 
-    ok_check = tls_certificate_check("api.example.com", min_days_remaining=14)
+    ok_check = tls_certificate_check(
+        "api.example.com",
+        min_days_remaining=14,
+        min_tls_version="1.3",
+        min_cipher_bits=256,
+        require_alpn="h2",
+    )
     assert ok_check.__name__ == "tls_api_example_com"
     passed, output = ok_check()
     assert passed is True
     assert 29 <= output["days_remaining"] <= 31
     assert output["expires_at"].endswith("Z")
+    assert output["tls_version"] == "TLSv1.3"
+    assert output["cipher_bits"] == 256
+    assert output["alpn"] == "h2"
+
+    # Weak cipher fails
+    fake_ctx.wrap_socket.return_value = FakeTLSSocket(
+        cipher=("AES128-GCM-SHA256", "TLSv1.2", 128), alpn="http/1.1"
+    )
+    passed, output = tls_certificate_check("api.example.com", min_cipher_bits=256)()
+    assert passed is False
+    assert "below 256 bits" in output["reason"]
+
+    # Missing required ALPN (HTTP/2) fails
+    passed, output = tls_certificate_check("api.example.com", require_alpn="h2")()
+    assert passed is False
+    assert "Expected ALPN 'h2'" in output["reason"]
+
+    fake_ctx.wrap_socket.return_value = FakeTLSSocket()
 
     warn_check = tls_certificate_check(
         "api.example.com", name="api_tls_warn", min_days_remaining=45
@@ -655,7 +717,7 @@ def test_load_checks_toml_json_and_add_checks(tmp_path):
     )
     runner = CheckRunner()
     loaded = runner.load_checks(example_toml)
-    assert len(loaded) == 15
+    assert len(loaded) == 26
     assert [c.__name__ for c in runner.checkers[:3]] == [
         "homepage_keyword_exists",
         "homepage_no_maintenance",
@@ -755,3 +817,205 @@ def test_import_cloudflare_zones(monkeypatch):
     )
     with pytest.raises(RuntimeError, match="Cloudflare API"):
         import_cloudflare_zones("secret-cf-token")
+
+
+def test_security_headers_redirect_and_cors_checks(monkeypatch):
+    with pytest.raises(ValueError):
+        security_headers_check("ftp://example.com")
+    with pytest.raises(ValueError):
+        security_headers_check("https://example.com", hsts_min_max_age=-1)
+    with pytest.raises(ValueError):
+        cors_check("ftp://example.com")
+    with pytest.raises(ValueError):
+        cors_check("https://example.com", origin=" ")
+
+    resp_headers = {
+        "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'self'",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Permissions-Policy": "geolocation=()",
+        "Set-Cookie": "sid=abc; Secure; HttpOnly; SameSite=Lax",
+    }
+
+    def fake_build_opener(*handlers):
+        opener = MagicMock()
+        opener.open.return_value = _FakeResponse(200, b"ok", resp_headers)
+        return opener
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_build_opener)
+    check = security_headers_check(
+        "https://api.example.com",
+        require_csp=True,
+        require_frame_options=True,
+        require_referrer_policy=True,
+        require_coop=True,
+        require_permissions_policy=True,
+        require_secure_cookies=True,
+        forbidden_headers=("X-Powered-By",),
+    )
+    assert check.__name__ == "security_headers_api_example_com"
+    assert check()[0] is True
+
+    # Missing required header
+    resp_headers.pop("Content-Security-Policy")
+    passed, output = check()
+    assert passed is False
+    assert "Content-Security-Policy" in output["reason"]
+    resp_headers["Content-Security-Policy"] = "default-src 'self'"
+
+    # Weak HSTS max-age
+    resp_headers["Strict-Transport-Security"] = "max-age=3600"
+    passed, output = check()
+    assert passed is False
+    assert "HSTS max-age" in output["reason"]
+    resp_headers["Strict-Transport-Security"] = "max-age=31536000"
+
+    # Forbidden header exposed
+    resp_headers["X-Powered-By"] = "Express"
+    passed, output = check()
+    assert passed is False
+    assert "Forbidden header 'X-Powered-By'" in output["reason"]
+    resp_headers.pop("X-Powered-By")
+
+    # Insecure cookie
+    resp_headers["Set-Cookie"] = "sid=abc; HttpOnly"
+    passed, output = check()
+    assert passed is False
+    assert "Set-Cookie missing" in output["reason"]
+
+    # Network error on security_headers_check
+    def failing_opener(*handlers):
+        opener = MagicMock()
+        opener.open.side_effect = urllib.error.URLError("down")
+        return opener
+
+    monkeypatch.setattr(urllib.request, "build_opener", failing_opener)
+    passed, output = check()
+    assert passed is False
+    assert "down" in output["error"]
+
+    # https_redirect_check
+    def redirect_opener(*handlers):
+        opener = MagicMock()
+        opener.open.side_effect = urllib.error.HTTPError(
+            "http://example.com/",
+            301,
+            "Moved",
+            {"Location": "https://example.com/"},
+            io.BytesIO(b""),
+        )
+        return opener
+
+    monkeypatch.setattr(urllib.request, "build_opener", redirect_opener)
+    redir = https_redirect_check("example.com", path="login")
+    assert redir.__name__ == "https_redirect_example_com"
+    assert redir()[0] is True
+
+    # cors_check: safe, reflected origin, wildcard, network error
+    cors_headers = {}
+
+    def cors_opener(*handlers):
+        opener = MagicMock()
+        opener.open.return_value = _FakeResponse(200, b"ok", cors_headers)
+        return opener
+
+    monkeypatch.setattr(urllib.request, "build_opener", cors_opener)
+    c_check = cors_check("https://api.example.com")
+    assert c_check.__name__ == "cors_api_example_com"
+    assert c_check()[0] is True
+
+    cors_headers["Access-Control-Allow-Origin"] = "https://untrusted.example"
+    passed, output = c_check()
+    assert passed is False
+    assert "Reflected untrusted CORS origin" in output["reason"]
+
+    cors_headers["Access-Control-Allow-Origin"] = "*"
+    passed, output = c_check()
+    assert passed is False
+    assert "wildcard CORS" in output["reason"]
+    assert cors_check("https://api.example.com", allow_wildcard=True)()[0] is True
+
+    monkeypatch.setattr(urllib.request, "build_opener", failing_opener)
+    passed, output = c_check()
+    assert passed is False
+    assert "down" in output["error"]
+
+
+def test_security_txt_and_audit_domain(monkeypatch):
+    with pytest.raises(ValueError):
+        security_txt_check("example.com", min_days_remaining=-1)
+
+    future = (datetime.now(timezone.utc) + timedelta(days=45)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = f"Contact: mailto:sec@example.com\nExpires: {future}\n".encode()
+    status = [200]
+    current_body = [body]
+
+    def fake_opener(*handlers):
+        opener = MagicMock()
+        opener.open.return_value = _FakeResponse(status[0], current_body[0])
+        return opener
+
+    monkeypatch.setattr(urllib.request, "build_opener", fake_opener)
+    check = security_txt_check("example.com", min_days_remaining=14)
+    assert check.__name__ == "security_txt_example_com"
+    passed, output = check()
+    assert passed is True
+    assert 44 <= output["days_remaining"] <= 46
+
+    # Expiring too soon
+    passed, output = security_txt_check("example.com", min_days_remaining=90)()
+    assert passed is False
+    assert "security.txt expires in" in output["reason"]
+
+    # Non-200 status
+    status[0] = 404
+    passed, output = check()
+    assert passed is False
+    assert output["reason"] == "HTTP 404"
+    status[0] = 200
+
+    # Missing Contact
+    current_body[0] = f"Expires: {future}\n".encode()
+    passed, output = check()
+    assert passed is False
+    assert "Missing Contact" in output["reason"]
+
+    # Missing Expires
+    current_body[0] = b"Contact: mailto:sec@example.com\n"
+    passed, output = check()
+    assert passed is False
+    assert "Missing Expires" in output["reason"]
+
+    # Invalid Expires date
+    current_body[0] = b"Contact: mailto:sec@example.com\nExpires: bad-date\n"
+    passed, output = check()
+    assert passed is False
+    assert "error" in output
+
+    # Network error
+    def err_opener(*handlers):
+        opener = MagicMock()
+        opener.open.side_effect = urllib.error.URLError("offline")
+        return opener
+
+    monkeypatch.setattr(urllib.request, "build_opener", err_opener)
+    passed, output = check()
+    assert passed is False
+    assert "offline" in output["error"]
+
+    # audit_domain registers 8 checks with expected criticality and tags
+    runner = CheckRunner()
+    suite = audit_domain("example.com", runner=runner, tags="prod")
+    assert len(suite) == 8
+    assert len(runner.checkers) == 8
+    assert runner.checkers[0].__name__ == "example_com_dns"
+    assert runner.checkers[-1].__name__ == "example_com_domain_expiry"
+    assert "prod" in runner._options["example_com_tls"].tags
+    assert runner._options["example_com_tls"].critical is True
+    assert runner._options["example_com_security_headers"].critical is False
+
+    # Standalone audit_domain without runner
+    assert len(audit_domain("example.org")) == 8

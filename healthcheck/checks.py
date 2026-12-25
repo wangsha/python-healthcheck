@@ -80,9 +80,17 @@ def _lookup_json_path(data, path):
     return True, current
 
 
-def _tls_context():
+_TLS_VERSIONS = {
+    "1.2": ssl.TLSVersion.TLSv1_2,
+    "1.3": ssl.TLSVersion.TLSv1_3,
+}
+
+_HTTP_VERSIONS = {10: "1.0", 11: "1.1"}
+
+
+def _tls_context(min_tls_version="1.2"):
     context = ssl.create_default_context()
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.minimum_version = _TLS_VERSIONS[min_tls_version]
     context.check_hostname = True
     context.verify_mode = ssl.CERT_REQUIRED
     return context
@@ -107,6 +115,7 @@ def http_check(
     json_body=None,
     response_headers: Mapping[str, str] | None = None,
     json_checks: Mapping[str, object] | None = None,
+    expected_http_version: str | None = None,
     max_latency_ms: float | None = None,
     timeout: float = 10.0,
     follow_redirects: bool = True,
@@ -128,6 +137,8 @@ def http_check(
     )
     if body is not None and json_body is not None:
         raise ValueError("Specify at most one of body or json_body")
+    if expected_http_version is not None and expected_http_version not in {"1.0", "1.1"}:
+        raise ValueError("expected_http_version must be '1.0' or '1.1'")
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
         raise ValueError("max_bytes must be a positive integer")
     check_name = _validate_name(name, f"http_{_slug(parsed.hostname)}")
@@ -156,10 +167,12 @@ def http_check(
             try:
                 with opener.open(req, timeout=timeout_s) as response:
                     status = response.status
+                    http_ver = _HTTP_VERSIONS.get(getattr(response, "version", None))
                     resp_headers = {k.lower(): v for k, v in response.headers.items()}
                     raw = response.read(max_bytes) if read_body else b""
             except urllib.error.HTTPError as err:
                 status = err.code
+                http_ver = _HTTP_VERSIONS.get(getattr(err, "version", None))
                 resp_headers = {k.lower(): v for k, v in err.headers.items()}
                 raw = err.read(max_bytes) if read_body else b""
                 err.close()
@@ -169,8 +182,15 @@ def http_check(
 
         latency_ms = round((time.perf_counter() - start) * 1000, 2)
         result = {"url": url, "status_code": status, "latency_ms": latency_ms}
+        if http_ver is not None:
+            result["http_version"] = http_ver
         if status not in statuses:
             result["reason"] = f"Unexpected HTTP status {status}"
+            return False, result
+        if expected_http_version is not None and http_ver != expected_http_version:
+            result["reason"] = (
+                f"Expected HTTP/{expected_http_version}, got HTTP/{http_ver or 'unknown'}"
+            )
             return False, result
         if latency_limit is not None and latency_ms > latency_limit:
             result["reason"] = f"Response took {latency_ms}ms (max {latency_limit}ms)"
@@ -216,9 +236,12 @@ def tls_certificate_check(
     *,
     name: str | None = None,
     min_days_remaining: float = 14,
+    min_tls_version: str = "1.2",
+    min_cipher_bits: int = 128,
+    require_alpn: str | None = None,
     timeout: float = 5.0,
 ):
-    """Create a health check verifying TLS certificate validity and expiration."""
+    """Create a TLS check for certificate expiry, TLS version, cipher strength, and ALPN/HTTP2."""
     _validate_host(host)
     _validate_port(port)
     if (
@@ -227,17 +250,34 @@ def tls_certificate_check(
         or min_days_remaining < 0
     ):
         raise ValueError("min_days_remaining must be a non-negative number")
+    if min_tls_version not in _TLS_VERSIONS:
+        raise ValueError("min_tls_version must be '1.2' or '1.3'")
+    if (
+        isinstance(min_cipher_bits, bool)
+        or not isinstance(min_cipher_bits, int)
+        or min_cipher_bits < 1
+    ):
+        raise ValueError("min_cipher_bits must be a positive integer")
+    if require_alpn is not None and (
+        not isinstance(require_alpn, str) or not require_alpn.strip()
+    ):
+        raise ValueError("require_alpn must be a nonempty string")
     timeout_s = _validate_positive_number(timeout, "timeout")
     check_name = _validate_name(name, f"tls_{_slug(host)}")
 
     def check():
-        context = _tls_context()
+        context = _tls_context(min_tls_version=min_tls_version)
+        if require_alpn is not None:
+            context.set_alpn_protocols([require_alpn, "http/1.1"])
         try:
             with (
                 socket.create_connection((host, port), timeout=timeout_s) as sock,
                 context.wrap_socket(sock, server_hostname=host) as tls_sock,
             ):
                 cert = tls_sock.getpeercert()
+                tls_version = tls_sock.version()
+                cipher_info = tls_sock.cipher()
+                alpn = tls_sock.selected_alpn_protocol()
         except (ssl.SSLError, TimeoutError, OSError) as exc:
             return False, {"host": host, "port": port, "error": str(exc)}
 
@@ -246,15 +286,260 @@ def tls_certificate_check(
             "%Y-%m-%dT%H:%M:%SZ"
         )
         days_remaining = round((expires_ts - time.time()) / 86400, 2)
+        cipher_name, _, cipher_bits = cipher_info or (None, None, 0)
         result = {
             "host": host,
             "port": port,
             "expires_at": expires_at,
             "days_remaining": days_remaining,
+            "tls_version": tls_version,
+            "cipher": cipher_name,
+            "cipher_bits": cipher_bits,
         }
+        if alpn is not None:
+            result["alpn"] = alpn
         if days_remaining < min_days_remaining:
             result["reason"] = (
                 f"Certificate expires in {days_remaining} days "
+                f"(minimum {min_days_remaining} days)"
+            )
+            return False, result
+        if cipher_bits < min_cipher_bits:
+            result["reason"] = (
+                f"Negotiated cipher strength {cipher_bits} bits is below {min_cipher_bits} bits"
+            )
+            return False, result
+        if require_alpn is not None and alpn != require_alpn:
+            result["reason"] = f"Expected ALPN {require_alpn!r}, got {alpn!r}"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def security_headers_check(
+    url: str,
+    *,
+    name: str | None = None,
+    require_hsts: bool = True,
+    hsts_min_max_age: int = 15_768_000,
+    require_nosniff: bool = True,
+    require_csp: bool = False,
+    require_frame_options: bool = False,
+    require_referrer_policy: bool = False,
+    require_coop: bool = False,
+    require_permissions_policy: bool = False,
+    require_secure_cookies: bool = False,
+    forbidden_headers: Iterable[str] = (),
+    timeout: float = 10.0,
+):
+    """Create an HTTP check verifying OWASP / Mozilla Observatory security headers."""
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("url must use http or https with a valid hostname")
+    if (
+        isinstance(hsts_min_max_age, bool)
+        or not isinstance(hsts_min_max_age, int)
+        or hsts_min_max_age < 0
+    ):
+        raise ValueError("hsts_min_max_age must be a non-negative integer")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    check_name = _validate_name(name, f"security_headers_{_slug(parsed.hostname)}")
+    required = {}
+    if require_hsts:
+        required["Strict-Transport-Security"] = "max-age="
+    if require_nosniff:
+        required["X-Content-Type-Options"] = "nosniff"
+    if require_csp:
+        required["Content-Security-Policy"] = ""
+    if require_frame_options:
+        required["X-Frame-Options"] = ""
+    if require_referrer_policy:
+        required["Referrer-Policy"] = ""
+    if require_coop:
+        required["Cross-Origin-Opener-Policy"] = ""
+    if require_permissions_policy:
+        required["Permissions-Policy"] = ""
+    forbidden = tuple(forbidden_headers)
+
+    def check():
+        opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=_tls_context())
+        )
+        req = urllib.request.Request(url, method="GET")
+        try:
+            with opener.open(req, timeout=timeout_s) as response:
+                status = response.status
+                raw_headers = response.headers
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return False, {"url": url, "error": str(exc)}
+
+        lowered = {k.lower(): v for k, v in raw_headers.items()}
+        result = {"url": url, "status_code": status}
+        for header_name, expected_val in required.items():
+            actual_val = lowered.get(header_name.lower())
+            if actual_val is None or expected_val not in actual_val:
+                result["reason"] = f"Missing or weak header {header_name!r}"
+                return False, result
+        if require_hsts:
+            match = re.search(
+                r"max-age\s*=\s*(\d+)", lowered["strict-transport-security"], re.IGNORECASE
+            )
+            if not match or int(match.group(1)) < hsts_min_max_age:
+                result["reason"] = f"HSTS max-age is below {hsts_min_max_age} seconds"
+                return False, result
+        for header_name in forbidden:
+            if header_name.lower() in lowered:
+                result["reason"] = f"Forbidden header {header_name!r} is exposed"
+                return False, result
+        if require_secure_cookies:
+            cookies = (
+                raw_headers.get_all("Set-Cookie")
+                if hasattr(raw_headers, "get_all")
+                else ([lowered["set-cookie"]] if "set-cookie" in lowered else [])
+            ) or []
+            for cookie in cookies:
+                attrs = {part.strip().lower() for part in cookie.split(";")[1:]}
+                has_samesite = any(attr.startswith("samesite=") for attr in attrs)
+                if "secure" not in attrs or "httponly" not in attrs or not has_samesite:
+                    result["reason"] = "Set-Cookie missing Secure, HttpOnly, or SameSite"
+                    return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def https_redirect_check(
+    host: str,
+    *,
+    path: str = "/",
+    permanent_only: bool = True,
+    timeout: float = 5.0,
+    name: str | None = None,
+):
+    """Create a check verifying plain HTTP redirects cleanly to HTTPS."""
+    _validate_host(host)
+    normalized_path = path if path.startswith("/") else f"/{path}"
+    expected = (301, 308) if permanent_only else (301, 302, 307, 308)
+    check_name = _validate_name(name, f"https_redirect_{_slug(host)}")
+    return http_check(
+        f"http://{host}{normalized_path}",
+        name=check_name,
+        expected_status=expected,
+        response_headers={"Location": "https://"},
+        follow_redirects=False,
+        timeout=timeout,
+    )
+
+
+def cors_check(
+    url: str,
+    *,
+    origin: str = "https://untrusted.example",
+    allow_wildcard: bool = False,
+    timeout: float = 10.0,
+    name: str | None = None,
+):
+    """Create a check verifying an endpoint rejects untrusted CORS origins."""
+    parsed = urllib.parse.urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("url must use http or https with a valid hostname")
+    if not isinstance(origin, str) or not origin.strip():
+        raise ValueError("origin must be a nonempty string")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    check_name = _validate_name(name, f"cors_{_slug(parsed.hostname)}")
+
+    def check():
+        opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=_tls_context())
+        )
+        req = urllib.request.Request(url, headers={"Origin": origin}, method="GET")
+        try:
+            with opener.open(req, timeout=timeout_s) as response:
+                status = response.status
+                lowered = {k.lower(): v for k, v in response.headers.items()}
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return False, {"url": url, "error": str(exc)}
+
+        acao = lowered.get("access-control-allow-origin")
+        acac = lowered.get("access-control-allow-credentials", "").lower()
+        result = {
+            "url": url,
+            "status_code": status,
+            "allow_origin": acao,
+        }
+        if acao == origin:
+            result["reason"] = f"Reflected untrusted CORS origin {origin!r}"
+            return False, result
+        if acao == "*" and (acac == "true" or not allow_wildcard):
+            result["reason"] = "Permissive wildcard CORS Access-Control-Allow-Origin: *"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def security_txt_check(
+    host: str,
+    *,
+    min_days_remaining: float = 14,
+    timeout: float = 5.0,
+    name: str | None = None,
+):
+    """Create a check verifying RFC 9116 /.well-known/security.txt presence and expiry."""
+    _validate_host(host)
+    if (
+        isinstance(min_days_remaining, bool)
+        or not isinstance(min_days_remaining, (int, float))
+        or min_days_remaining < 0
+    ):
+        raise ValueError("min_days_remaining must be a non-negative number")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    check_name = _validate_name(name, f"security_txt_{_slug(host)}")
+    url = f"https://{host}/.well-known/security.txt"
+
+    def check():
+        opener = urllib.request.build_opener(
+            urllib.request.HTTPSHandler(context=_tls_context())
+        )
+        req = urllib.request.Request(url, method="GET")
+        try:
+            with opener.open(req, timeout=timeout_s) as response:
+                status = response.status
+                body = response.read(65_536).decode("utf-8", errors="replace")
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return False, {"url": url, "error": str(exc)}
+
+        if status != 200:
+            return False, {"url": url, "status_code": status, "reason": f"HTTP {status}"}
+        has_contact = False
+        expires_raw = None
+        for line in body.splitlines():
+            stripped = line.strip()
+            if stripped.lower().startswith("contact:"):
+                has_contact = True
+            elif stripped.lower().startswith("expires:"):
+                expires_raw = stripped.split(":", 1)[1].strip()
+        if not has_contact:
+            return False, {"url": url, "reason": "Missing Contact field in security.txt"}
+        if not expires_raw:
+            return False, {"url": url, "reason": "Missing Expires field in security.txt"}
+        try:
+            expires_dt = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
+        except ValueError as exc:
+            return False, {"url": url, "error": str(exc)}
+        days_remaining = round((expires_dt.timestamp() - time.time()) / 86400, 2)
+        result = {
+            "url": url,
+            "expires_at": expires_dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "days_remaining": days_remaining,
+        }
+        if days_remaining < min_days_remaining:
+            result["reason"] = (
+                f"security.txt expires in {days_remaining} days "
                 f"(minimum {min_days_remaining} days)"
             )
             return False, result
@@ -262,6 +547,100 @@ def tls_certificate_check(
 
     check.__name__ = check_name
     return check
+
+
+def audit_domain(
+    domain: str,
+    *,
+    runner=None,
+    min_tls_days: float = 14,
+    min_tls_version: str = "1.2",
+    min_cipher_bits: int = 128,
+    min_domain_days: float = 30,
+    min_security_txt_days: float = 14,
+    timeout: float = 5.0,
+    tags: Iterable[str] = (),
+):
+    """Build a continuous production & security audit suite for a domain."""
+    _validate_host(domain)
+    extra_tags = tuple({tags} if isinstance(tags, str) else tags)
+    url = f"https://{domain}"
+    slug = _slug(domain)
+    suite = [
+        (
+            dns_check(domain, name=f"{slug}_dns"),
+            True,
+            ("audit", "dns", *extra_tags),
+        ),
+        (
+            http_check(
+                url,
+                name=f"{slug}_https",
+                expected_status=range(200, 300),
+                timeout=timeout,
+            ),
+            True,
+            ("audit", "http", *extra_tags),
+        ),
+        (
+            tls_certificate_check(
+                domain,
+                name=f"{slug}_tls",
+                min_days_remaining=min_tls_days,
+                min_tls_version=min_tls_version,
+                min_cipher_bits=min_cipher_bits,
+                timeout=timeout,
+            ),
+            True,
+            ("audit", "tls", "security", *extra_tags),
+        ),
+        (
+            https_redirect_check(domain, name=f"{slug}_https_redirect", timeout=timeout),
+            False,
+            ("audit", "http", "security", *extra_tags),
+        ),
+        (
+            security_headers_check(
+                url,
+                name=f"{slug}_security_headers",
+                forbidden_headers=("X-Powered-By", "X-AspNet-Version"),
+                timeout=timeout,
+            ),
+            False,
+            ("audit", "http", "security", *extra_tags),
+        ),
+        (
+            cors_check(url, name=f"{slug}_cors", timeout=timeout),
+            False,
+            ("audit", "http", "security", *extra_tags),
+        ),
+        (
+            security_txt_check(
+                domain,
+                name=f"{slug}_security_txt",
+                min_days_remaining=min_security_txt_days,
+                timeout=timeout,
+            ),
+            False,
+            ("audit", "security", *extra_tags),
+        ),
+        (
+            domain_expiry_check(
+                domain,
+                name=f"{slug}_domain_expiry",
+                min_days_remaining=min_domain_days,
+                timeout=timeout,
+            ),
+            False,
+            ("audit", "domain", "security", *extra_tags),
+        ),
+    ]
+    checks = []
+    for check, critical, check_tags in suite:
+        if runner is not None:
+            runner.add_check(check, critical=critical, tags=check_tags)
+        checks.append(check)
+    return checks
 
 
 def tcp_check(
@@ -673,6 +1052,10 @@ _CHECK_FACTORIES = {
     "memory": memory_check,
     "domain": domain_expiry_check,
     "smtp": smtp_check,
+    "security_headers": security_headers_check,
+    "https_redirect": https_redirect_check,
+    "cors": cors_check,
+    "security_txt": security_txt_check,
 }
 
 _RUNNER_KEYS = {"critical", "failure_threshold", "tags"}
@@ -705,6 +1088,10 @@ def load_checks(path: str | os.PathLike[str], *, runner=None):
         if not isinstance(entry, Mapping) or "type" not in entry:
             raise ValueError("Each check entry must be a mapping with a 'type' field")
         kind = entry["type"]
+        if kind == "audit":
+            audit_opts = {k: v for k, v in entry.items() if k != "type"}
+            built.extend(audit_domain(runner=runner, **audit_opts))
+            continue
         factory = _CHECK_FACTORIES.get(kind)
         if factory is None:
             raise ValueError(f"Unknown check type {kind!r}")

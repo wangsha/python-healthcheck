@@ -11,7 +11,14 @@ from importlib.metadata import version
 from importlib.util import find_spec
 
 from . import CheckRunner, HealthCheck
-from .checks import dns_check, http_check, load_checks, tcp_check, tls_certificate_check
+from .checks import (
+    audit_domain,
+    dns_check,
+    http_check,
+    load_checks,
+    tcp_check,
+    tls_certificate_check,
+)
 
 
 def application():
@@ -119,6 +126,23 @@ def _run_cli_check(args, parser):
     return 1 if report["failed_checks"] else 0
 
 
+def _run_cli_audit(args):
+    runner = CheckRunner(cache=False, parallel=True, log_on_failure=False)
+    audit_domain(
+        args.domain,
+        runner=runner,
+        min_tls_days=args.tls_days,
+        min_domain_days=args.domain_days,
+        timeout=args.timeout,
+    )
+    report = runner.run()
+    print(json.dumps(report, indent=2))
+    failed = bool(report["failed_checks"]) or (
+        args.strict and bool(report.get("degraded_checks"))
+    )
+    return 1 if failed else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python-healthcheck", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -142,9 +166,22 @@ def main(argv=None):
     check_cmd.add_argument("--tcp", help="TCP host:port target to check")
     check_cmd.add_argument("--dns", help="Hostname to resolve via DNS")
 
+    audit_cmd = commands.add_parser(
+        "audit", help="Run a full production and security audit for a domain"
+    )
+    audit_cmd.add_argument("domain", help="Domain name to audit (e.g. example.com)")
+    audit_cmd.add_argument("--tls-days", type=float, default=14.0, help="Min TLS cert days")
+    audit_cmd.add_argument("--domain-days", type=float, default=30.0, help="Min domain days")
+    audit_cmd.add_argument("--timeout", type=float, default=5.0, help="Per-check timeout")
+    audit_cmd.add_argument(
+        "--strict", action="store_true", help="Exit with code 1 on degraded checks too"
+    )
+
     args = parser.parse_args(argv)
     if args.command == "check":
         return _run_cli_check(args, check_cmd)
+    if args.command == "audit":
+        return _run_cli_audit(args)
 
     port = args.port
     if not 1 <= port <= 65535:

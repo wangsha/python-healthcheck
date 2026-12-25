@@ -40,7 +40,7 @@ monitors and a self-contained dashboard to browsers.
 - **Zero-dependency standalone runner** — runs checks with `CheckRunner` using only the Python standard library on Python 3.11+ (single `tomli` dependency on Python 3.10) → [Quick start](#quick-start) · [API reference](https://wangsha-python-healthcheck.docs7.io/api#standalone-runner)
 - **Native async & mixed checks** — awaits `async def` checks and runs sync checks in worker threads via `run_async()`, `run_fresh_async()`, and FastAPI → [Async checks](#async-checks)
 - **Built-in dashboard, JSON & IETF `health+json`** — one endpoint serves JSON, standard IETF `application/health+json`, and a light/dark HTML dashboard with zero external JS or CSS → [Dashboard](#dashboard) · [JSON API](#json-api)
-- **Built-in stdlib checks & CLI** — HTTP/API keyword & latency monitors, TLS & domain expiry, TCP, UDP, DNS, SMTP, disk space, RSS memory, event loop lag, and heartbeats (`uvx python-healthcheck check ...`) → [Built-in checks](#built-in-checks)
+- **Built-in stdlib checks & continuous domain audit** — HTTP/API keyword & latency monitors, TLS version/cipher/HTTP2 ALPN, OWASP security headers, HTTP→HTTPS redirect, CORS, `security.txt`, domain expiry, TCP, UDP, DNS, SMTP, disk, memory, event loop lag, heartbeats, and one-line `audit_domain("example.com")` / `uvx python-healthcheck audit example.com` → [Built-in checks](#built-in-checks)
 - **Security-first design** — minimal dependency surface, password-protected output redaction, cache isolation, HTML autoescaping, and CSP nonces → [Security](#security)
 - **Optional web adapters** — drop-in support for Flask, FastAPI (async), and Django with optional host/subdomain routing → [Framework examples](https://wangsha-python-healthcheck.docs7.io/examples)
 - **Resilience & alerting hooks** — per-check timeouts, optional parallel execution, non-critical `degraded` checks, consecutive-failure thresholds, check tags, and `on_status_change` callbacks → [Resilience options](#resilience-options)
@@ -225,11 +225,16 @@ curl -H 'Accept: application/health+json' http://127.0.0.1:8000/healthcheck
 
 ## Built-in checks
 
-`healthcheck.checks` provides stdlib-only check factories (**0 extra dependencies**) for HTTP/JSON APIs, keywords (exists & absent), slow-response SLAs, TLS/domain expiry, TCP, UDP, DNS, SMTP, disk space, RSS memory, event loop lag, and heartbeats:
+`healthcheck.checks` provides stdlib-only check factories (**0 extra dependencies**) for HTTP/JSON APIs, keywords (exists & absent), slow-response SLAs, TLS version/cipher/HTTP2 ALPN, OWASP security headers, HTTP→HTTPS redirects, CORS, `security.txt`, domain expiry, TCP, UDP, DNS, SMTP, disk space, RSS memory, event loop lag, and heartbeats:
 
 ```python
-from healthcheck.checks import heartbeat_check, http_check, tls_certificate_check
+from healthcheck.checks import audit_domain, heartbeat_check, http_check
 
+# One-line continuous production & security audit (8 tagged checks: DNS, HTTPS,
+# TLS/cipher, HTTP->HTTPS redirect, security headers, CORS, security.txt, RDAP)
+audit_domain("example.com", runner=health)
+
+# Or compose individual checks
 health.add_check(
     http_check(
         "https://api.example.com/status",
@@ -239,17 +244,17 @@ health.add_check(
         timeout=3.0,
     )
 )
-health.add_check(
-    tls_certificate_check("api.example.com", min_days_remaining=14), critical=False
-)
 hb = heartbeat_check(max_age_seconds=60, name="sync_worker")
 health.add_check(hb)
 ```
 
-Run one-shot checks directly from the CLI (exits `0` on pass, `1` on failure):
+Load bulk checks declaratively from `.toml` or `.json` (`health.load_checks("checks.toml")`) or run one-shot checks and audits directly from the CLI (exits `0` on pass, `1` on failure):
 
 ```sh
+uvx python-healthcheck audit example.com
+uvx python-healthcheck audit example.com --strict
 uvx python-healthcheck check https://api.example.com/status --keyword operational --tls-days 14
+uvx python-healthcheck check --config checks.toml
 ```
 
 ## Resilience options

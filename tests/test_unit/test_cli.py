@@ -145,3 +145,25 @@ def test_cli_check_config_file(tmp_path, capsys):
     report = json.loads(capsys.readouterr().out)
     assert report["status"] == "success"
     assert report["results"][0]["checker"] == "root_disk"
+
+
+def test_cli_audit_subcommand(monkeypatch, capsys):
+    import json
+
+    def fake_audit(domain, *, runner, **kwargs):
+        runner.add_check(lambda: (True, "ok"))
+
+        def warn():
+            return False, "weak header"
+
+        runner.add_check(warn, critical=False)
+        return runner.checkers
+
+    monkeypatch.setattr(cli, "audit_domain", fake_audit)
+    assert cli.main(["audit", "example.com"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "degraded"
+
+    # --strict exits 1 on degraded
+    assert cli.main(["audit", "example.com", "--strict"]) == 1
+    assert json.loads(capsys.readouterr().out)["degraded_checks"] == ["warn"]

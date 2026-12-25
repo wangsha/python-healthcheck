@@ -144,3 +144,41 @@ name = "cron_heartbeat"
 path = "/tmp/worker.heartbeat"
 max_age_seconds = 300
 tags = ["heartbeat"]
+
+# 15. HTTP security hardening headers (OWASP / Mozilla Observatory)
+[[checks]]
+type = "security_headers"
+name = "api_security_headers"
+url = "https://api.example.com"
+require_hsts = true
+require_nosniff = true
+require_csp = true
+require_coop = true
+require_secure_cookies = true
+forbidden_headers = ["X-Powered-By", "X-AspNet-Version"]
+critical = false
+tags = ["security", "http"]
+
+# 16. Plain HTTP -> HTTPS permanent redirect check
+[[checks]]
+type = "https_redirect"
+name = "https_redirect"
+host = "example.com"
+permanent_only = true
+tags = ["security", "http"]
+
+# 17. CORS misconfiguration check (rejects untrusted reflected or wildcard origins)
+[[checks]]
+type = "cors"
+name = "api_cors"
+url = "https://api.example.com/v1/health"
+critical = false
+tags = ["security", "api"]
+
+# 18. Full continuous domain audit (expands into 8 DNS/HTTPS/TLS/header/CORS/security.txt/RDAP checks)
+[[checks]]
+type = "audit"
+domain = "example.com"
+min_tls_days = 14
+min_domain_days = 30
+tags = ["prod"]
