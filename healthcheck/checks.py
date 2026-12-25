@@ -531,7 +531,10 @@ def security_txt_check(
         if not expires_raw:
             return False, {"url": url, "reason": "Missing Expires field in security.txt"}
         try:
-            expires_dt = datetime.fromisoformat(expires_raw.replace("Z", "+00:00"))
+            normalized = (
+                expires_raw[:-1] + "+00:00" if expires_raw.endswith(("Z", "z")) else expires_raw
+            )
+            expires_dt = datetime.fromisoformat(normalized)
         except ValueError as exc:
             return False, {"url": url, "error": str(exc)}
         days_remaining = round((expires_dt.timestamp() - time.time()) / 86400, 2)
@@ -981,7 +984,10 @@ def domain_expiry_check(
         if not isinstance(expiration, str):
             return False, {"domain": domain, "reason": "No expiration event in RDAP response"}
         try:
-            expires_dt = datetime.fromisoformat(expiration.replace("Z", "+00:00"))
+            normalized = (
+                expiration[:-1] + "+00:00" if expiration.endswith(("Z", "z")) else expiration
+            )
+            expires_dt = datetime.fromisoformat(normalized)
         except ValueError as exc:
             return False, {"domain": domain, "error": str(exc)}
         days_remaining = round((expires_dt.timestamp() - time.time()) / 86400, 2)

@@ -948,7 +948,7 @@ def test_security_txt_and_audit_domain(monkeypatch):
     with pytest.raises(ValueError):
         security_txt_check("example.com", min_days_remaining=-1)
 
-    future = (datetime.now(timezone.utc) + timedelta(days=45)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    future = (datetime.now(timezone.utc) + timedelta(days=45)).strftime("%Y-%m-%dT%H:%M:%Sz")
     body = f"Contact: mailto:sec@example.com\nExpires: {future}\n".encode()
     status = [200]
     current_body = [body]
