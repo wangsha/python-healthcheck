@@ -571,7 +571,7 @@ def audit_domain(
     """Build a continuous production & security audit suite for a domain."""
     _validate_host(domain)
     extra_tags = tuple({tags} if isinstance(tags, str) else tags)
-    group_name = domain if group is None else group
+    group_name = f"Domain audit · {domain}" if group is None else group
     url = f"https://{domain}"
     slug = _slug(domain)
     suite = [
@@ -641,6 +641,38 @@ def audit_domain(
             ),
             False,
             ("domain", *extra_tags),
+        ),
+    ]
+    checks = []
+    for check, critical, check_tags in suite:
+        if runner is not None:
+            runner.add_check(check, critical=critical, tags=check_tags, group=group_name)
+        checks.append(check)
+    return checks
+
+
+def audit_host(
+    *,
+    runner=None,
+    disk_path: str | os.PathLike[str] = "/",
+    min_free_percent: float = 10.0,
+    max_rss_mb: float = 512.0,
+    tags: Iterable[str] = (),
+    group: str | None = None,
+):
+    """Build a continuous local host audit suite (disk space and process RSS memory)."""
+    extra_tags = tuple({tags} if isinstance(tags, str) else tags)
+    group_name = f"Host audit · {socket.gethostname()}" if group is None else group
+    suite = [
+        (
+            disk_space_check(disk_path, min_free_percent=min_free_percent, name="host_disk"),
+            True,
+            ("host", "system", *extra_tags),
+        ),
+        (
+            memory_check(max_rss_mb=max_rss_mb, name="host_memory_rss"),
+            False,
+            ("host", "system", *extra_tags),
         ),
     ]
     checks = []

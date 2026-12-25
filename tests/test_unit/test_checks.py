@@ -22,6 +22,7 @@ from healthcheck import CheckRunner
 from healthcheck.checks import (
     _NoRedirectHandler,
     audit_domain,
+    audit_host,
     cors_check,
     disk_space_check,
     dns_check,
@@ -1015,7 +1016,15 @@ def test_security_txt_and_audit_domain(monkeypatch):
     assert runner.checkers[-1].__name__ == "example_com_domain_expiry"
     assert "prod" in runner._options["example_com_tls"].tags
     assert runner._options["example_com_tls"].critical is True
+    assert runner._options["example_com_tls"].group == "Domain audit · example.com"
     assert runner._options["example_com_security_headers"].critical is False
 
     # Standalone audit_domain without runner
     assert len(audit_domain("example.org")) == 8
+
+    # audit_host registers disk + memory under Host audit group
+    host_runner = CheckRunner()
+    assert len(audit_host(runner=host_runner, tags="local")) == 2
+    assert host_runner._options["host_disk"].group.startswith("Host audit · ")
+    assert host_runner._options["host_memory_rss"].critical is False
+    assert len(audit_host()) == 2
