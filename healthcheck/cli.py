@@ -1,14 +1,17 @@
-"""Local dashboard demo with simulated dependencies."""
+"""Local dashboard demo and one-shot synthetic check CLI."""
 
 import argparse
+import json
 import os
 import secrets
 import shutil
 import time
+import urllib.parse
 from importlib.metadata import version
 from importlib.util import find_spec
 
-from . import HealthCheck
+from . import CheckRunner, HealthCheck
+from .checks import dns_check, http_check, tcp_check, tls_certificate_check
 
 
 def application():
@@ -77,12 +80,72 @@ def create_demo(password=None):
     return app
 
 
+def _run_cli_check(args, parser):
+    checkers = []
+    if args.url:
+        checkers.append(
+            http_check(
+                args.url,
+                expected_status=args.expected_status,
+                keyword=args.keyword,
+                keyword_absent=args.keyword_absent,
+                timeout=args.timeout,
+            )
+        )
+        parsed = urllib.parse.urlsplit(args.url)
+        if args.tls_days is not None and parsed.scheme == "https":
+            checkers.append(
+                tls_certificate_check(
+                    parsed.hostname,
+                    parsed.port or 443,
+                    min_days_remaining=args.tls_days,
+                    timeout=args.timeout,
+                )
+            )
+    if args.tcp:
+        host, sep, raw_port = args.tcp.rpartition(":")
+        if not sep or not raw_port.isdigit():
+            parser.error("--tcp must be in host:port format")
+        checkers.append(tcp_check(host, int(raw_port), timeout=args.timeout))
+    if args.dns:
+        checkers.append(dns_check(args.dns))
+    if not checkers:
+        parser.error("provide a URL, --tcp, or --dns target")
+
+    report = CheckRunner(
+        checkers=checkers, cache=False, parallel=True, log_on_failure=False
+    ).run()
+    print(json.dumps(report, indent=2))
+    return 1 if report["failed_checks"] else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="python-healthcheck", description=__doc__)
-    commands = parser.add_subparsers(required=True)
+    commands = parser.add_subparsers(dest="command", required=True)
     demo = commands.add_parser("demo", help="Serve the sample dashboard on localhost")
     demo.add_argument("--port", type=int, default=8080, help="Local port (default 8080)")
-    port = parser.parse_args(argv).port
+
+    check_cmd = commands.add_parser("check", help="Run one-shot HTTP, TLS, TCP, or DNS checks")
+    check_cmd.add_argument("url", nargs="?", help="HTTP(S) URL to check")
+    check_cmd.add_argument(
+        "--expected-status", type=int, default=200, help="Expected HTTP status"
+    )
+    check_cmd.add_argument("--keyword", help="Text that must appear in the HTTP response body")
+    check_cmd.add_argument(
+        "--keyword-absent", help="Text that must not appear in the HTTP response body"
+    )
+    check_cmd.add_argument("--timeout", type=float, default=10.0, help="Timeout in seconds")
+    check_cmd.add_argument(
+        "--tls-days", type=float, help="Minimum TLS certificate days remaining for HTTPS URLs"
+    )
+    check_cmd.add_argument("--tcp", help="TCP host:port target to check")
+    check_cmd.add_argument("--dns", help="Hostname to resolve via DNS")
+
+    args = parser.parse_args(argv)
+    if args.command == "check":
+        return _run_cli_check(args, check_cmd)
+
+    port = args.port
     if not 1 <= port <= 65535:
         demo.error("port must be between 1 and 65535")
 

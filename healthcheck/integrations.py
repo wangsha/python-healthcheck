@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.request import parse_http_list
 from wsgiref.headers import Headers as ResponseHeaders
 
-from . import _json_response
+from . import _json_response, format_health_json
 
 
 @dataclass(frozen=True)
@@ -54,8 +54,8 @@ def _basic_matches(header, password):
     return hmac.compare_digest(credentials, b"healthcheck:" + password)
 
 
-def _prefers_html(header):
-    """Compare the two available representations. Equal matches default to JSON."""
+def _best_media(header):
+    """Select the best offered representation. Ties default to application/json."""
     qualities = {}
     for entry in parse_http_list(header):
         media, *params = entry.lower().split(";")
@@ -82,8 +82,19 @@ def _prefers_html(header):
                 return qualities[candidate], -specificity
         return 0, -3
 
-    html = rank("text/html")
-    return html[0] > 0 and html > rank("application/json")
+    json_rank = rank("application/json")
+    html_rank = rank("text/html")
+    ietf_rank = rank("application/health+json")
+    if html_rank[0] > 0 and html_rank > json_rank and html_rank >= ietf_rank:
+        return "text/html"
+    if ietf_rank[0] > 0 and ietf_rank > json_rank and ietf_rank > html_rank:
+        return "application/health+json"
+    return "application/json"
+
+
+def _prefers_html(header):
+    """Compare the available representations. Equal matches default to JSON."""
+    return _best_media(header) == "text/html"
 
 
 @contextmanager
@@ -97,24 +108,26 @@ def _request(health, context, request, *, flask=False):
             and auth.password
             and hmac.compare_digest(auth.password.encode("utf-8"), health._details_password)
         )
-        html = (
-            request.accept_mimetypes.best_match(["application/json", "text/html"])
-            == "text/html"
+        media = (
+            request.accept_mimetypes.best_match(
+                ["application/json", "text/html", "application/health+json"]
+            )
+            or "application/json"
         )
     else:
         authorized = health.details_protected and _basic_matches(
             request.headers.get("Authorization", ""), health._details_password
         )
-        html = _prefers_html(request.headers.get("Accept", ""))
+        media = _best_media(request.headers.get("Accept", ""))
     token = _web.set(context)
     try:
         with health._authorization(authorized):
-            yield html
+            yield media
     finally:
         _web.reset(token)
 
 
-def _response(health, results, html, *, flask=False):
+def _response(health, results, media, *, flask=False):
     failed = any(not result["passed"] and result.get("critical", True) for result in results)
     degraded = not failed and any(
         not result["passed"] and not result.get("critical", True) for result in results
@@ -148,12 +161,19 @@ def _response(health, results, html, *, flask=False):
         headers["Cache-Control"] = "no-store"
     if health.details_protected:
         headers["Cache-Control"] = "private, no-store"
-    if html:
+    if media == "text/html":
         from .dashboard import render_html
 
         headers["Content-Type"] = "text/html; charset=utf-8"
         headers["Cache-Control"] = "no-store"
         return render_html(health, results), status, headers
+    if media == "application/health+json":
+        headers["Content-Type"] = "application/health+json"
+        return (
+            current_web().dumps(format_health_json(results), sort_keys=False),
+            status,
+            headers,
+        )
     if handler is _json_response and health.application:
         handler = health.json_response
     if handler == health.json_response:
@@ -217,7 +237,7 @@ def flask_response(health):
     from flask import current_app, has_request_context, request
 
     if not has_request_context():
-        return _response(health, health._results(), False, flask=True)
+        return _response(health, health._results(), "application/json", flask=True)
     if health.subdomain is not None and not current_app.subdomain_matching:
         if not _matches_host(_web_hostname(health), request.host):
             from flask import abort

@@ -353,3 +353,57 @@ def test_degraded_http_status_and_dashboard(framework):
     assert "cache miss" not in h_body
     assert "cache miss &lt;script&gt;bad&lt;/script&gt;" in u_body
     assert "<script>bad" not in u_body
+
+
+@pytest.mark.parametrize("framework", ["flask", "fastapi", "django"])
+def test_ietf_health_json_representation(framework):
+    health = HealthCheck(details_password="fixture", log_on_failure=False)
+    health.add_check(lambda: (True, "ok"))
+
+    def optional_cache():
+        return False, "private"
+
+    health.add_check(optional_cache, critical=False)
+    ietf_headers = {"Accept": "application/health+json"}
+
+    if framework == "flask":
+        from flask import Flask
+
+        app = Flask(__name__)
+        health.init_app(app, "/h")
+        res = app.test_client().get("/h", headers=ietf_headers)
+        status, ctype, body = res.status_code, res.headers["Content-Type"], res.get_json()
+    elif framework == "fastapi":
+        from fastapi import FastAPI
+        from httpx import ASGITransport, AsyncClient
+
+        app = FastAPI()
+        health.init_app(app, "/h")
+
+        async def fetch():
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as client:
+                r = await client.get("/h", headers=ietf_headers)
+                return r.status_code, r.headers["content-type"], r.json()
+
+        status, ctype, body = asyncio.run(fetch())
+    else:
+        import json
+
+        from django.conf import settings
+        from django.test import RequestFactory
+
+        if not settings.configured:
+            import django
+
+            settings.configure(SECRET_KEY="test-only", ALLOWED_HOSTS=["testserver"])
+            django.setup()
+        r = health.as_django_view()(RequestFactory().get("/h", headers=ietf_headers))
+        status, ctype, body = r.status_code, r.headers["Content-Type"], json.loads(r.content)
+
+    assert status == 200
+    assert ctype == "application/health+json"
+    assert body["status"] == "warn"
+    assert body["checks"]["optional_cache"][0]["status"] == "warn"
+    assert body["checks"]["optional_cache"][0]["output"] == "Password required"

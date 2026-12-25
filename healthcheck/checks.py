@@ -4,9 +4,12 @@ import asyncio
 import json
 import os
 import re
+import resource
 import shutil
+import smtplib
 import socket
 import ssl
+import sys
 import threading
 import time
 import urllib.error
@@ -520,6 +523,131 @@ def file_freshness_check(
         result = {"path": target, "age_seconds": age_seconds, "max_age_seconds": limit_s}
         if age_seconds > limit_s:
             result["reason"] = f"File last modified {age_seconds}s ago (max {limit_s}s)"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def memory_check(*, max_rss_mb: float, name: str | None = None):
+    """Create a process RSS memory health check using stdlib resource.getrusage."""
+    limit_mb = _validate_positive_number(max_rss_mb, "max_rss_mb")
+    check_name = _validate_name(name, "memory_rss")
+
+    def check():
+        rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        divisor = 1024 * 1024 if sys.platform == "darwin" else 1024
+        rss_mb = round(rss / divisor, 2)
+        result = {"rss_mb": rss_mb, "max_rss_mb": limit_mb}
+        if rss_mb > limit_mb:
+            result["reason"] = f"Process RSS {rss_mb}MB exceeded {limit_mb}MB"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def domain_expiry_check(
+    domain: str,
+    *,
+    min_days_remaining: float = 30,
+    timeout: float = 10.0,
+    rdap_base_url: str = "https://rdap.org/domain/",
+    name: str | None = None,
+):
+    """Create a domain expiration check using RDAP over HTTPS."""
+    _validate_host(domain)
+    if (
+        isinstance(min_days_remaining, bool)
+        or not isinstance(min_days_remaining, (int, float))
+        or min_days_remaining < 0
+    ):
+        raise ValueError("min_days_remaining must be a non-negative number")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    parsed_rdap = urllib.parse.urlsplit(rdap_base_url)
+    if parsed_rdap.scheme not in {"http", "https"} or not parsed_rdap.hostname:
+        raise ValueError("rdap_base_url must use http or https with a valid hostname")
+    check_name = _validate_name(name, f"domain_{_slug(domain)}")
+    endpoint = f"{rdap_base_url.rstrip('/')}/{domain}"
+
+    def check():
+        req = urllib.request.Request(endpoint, headers={"Accept": "application/rdap+json"})
+        try:
+            with urllib.request.urlopen(
+                req, timeout=timeout_s, context=ssl.create_default_context()
+            ) as response:
+                data = json.loads(response.read(1_048_576).decode("utf-8", errors="replace"))
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            return False, {"domain": domain, "error": str(exc)}
+
+        expiration = next(
+            (
+                event.get("eventDate")
+                for event in data.get("events", [])
+                if isinstance(event, Mapping) and event.get("eventAction") == "expiration"
+            ),
+            None,
+        )
+        if not isinstance(expiration, str):
+            return False, {"domain": domain, "reason": "No expiration event in RDAP response"}
+        try:
+            expires_dt = datetime.fromisoformat(expiration.replace("Z", "+00:00"))
+        except ValueError as exc:
+            return False, {"domain": domain, "error": str(exc)}
+        days_remaining = round((expires_dt.timestamp() - time.time()) / 86400, 2)
+        result = {
+            "domain": domain,
+            "expires_at": expires_dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "days_remaining": days_remaining,
+        }
+        if days_remaining < min_days_remaining:
+            result["reason"] = (
+                f"Domain expires in {days_remaining} days (minimum {min_days_remaining} days)"
+            )
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def smtp_check(
+    host: str,
+    port: int = 587,
+    *,
+    use_tls: bool = True,
+    timeout: float = 5.0,
+    name: str | None = None,
+):
+    """Create an SMTP server connectivity check using smtplib NOOP."""
+    _validate_host(host)
+    _validate_port(port)
+    if not isinstance(use_tls, bool):
+        raise TypeError("use_tls must be a boolean")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    check_name = _validate_name(name, f"smtp_{_slug(host)}_{port}")
+
+    def check():
+        start = time.perf_counter()
+        try:
+            with smtplib.SMTP(host, port, timeout=timeout_s) as client:
+                if use_tls:
+                    client.starttls(context=ssl.create_default_context())
+                code, _ = client.noop()
+        except (smtplib.SMTPException, ssl.SSLError, TimeoutError, OSError) as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            return False, {
+                "host": host,
+                "port": port,
+                "error": str(exc),
+                "latency_ms": latency_ms,
+            }
+        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        result = {"host": host, "port": port, "smtp_code": code, "latency_ms": latency_ms}
+        if not (200 <= code < 300):
+            result["reason"] = f"Unexpected SMTP NOOP code {code}"
             return False, result
         return True, result
 

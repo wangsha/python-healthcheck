@@ -21,6 +21,7 @@ class _CheckOptions:
     timeout: float | None = None
     critical: bool = True
     failure_threshold: int | None = None
+    tags: frozenset[str] = frozenset()
 
 
 def _validate_timeout(timeout):
@@ -104,6 +105,29 @@ def _utc_timestamp(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+_IETF_STATUS = {"success": "pass", "degraded": "warn", "failure": "fail"}
+
+
+def format_health_json(results):
+    """Format results as an IETF application/health+json document."""
+    snapshot = format_results(results)
+    checks = {}
+    for row in snapshot["results"]:
+        row_status = "pass" if row["passed"] else ("warn" if row.get("degraded") else "fail")
+        entry = {
+            "status": row_status,
+            "time": row["checked_at"],
+            "observedValue": row["duration_ms"],
+            "observedUnit": "ms",
+            "output": row["output"],
+        }
+        checks.setdefault(row["checker"], []).append(entry)
+    return {
+        "status": _IETF_STATUS[snapshot["status"]],
+        "checks": checks,
+    }
+
+
 def check_reduce(passed, result):
     return passed and (result.get("passed") or not result.get("critical", True))
 
@@ -127,12 +151,15 @@ class CheckRunner:
         parallel=False,
         max_workers=None,
         failure_threshold=1,
+        on_status_change=None,
     ):
         self.checkers = checkers or []
         if not isinstance(cache, bool):
             raise TypeError("cache must be a boolean")
         if not isinstance(parallel, bool):
             raise TypeError("parallel must be a boolean")
+        if on_status_change is not None and not callable(on_status_change):
+            raise TypeError("on_status_change must be callable")
         self.observers = tuple(observers)
         self.cache_enabled = cache
         self.cache = {}
@@ -148,8 +175,10 @@ class CheckRunner:
             None if max_workers is None else _validate_positive_int(max_workers, "max_workers")
         )
         self.failure_threshold = _validate_positive_int(failure_threshold, "failure_threshold")
+        self.on_status_change = on_status_change
         self._options = {}
         self._consecutive_failures = {}
+        self._last_status = {}
         self._failure_lock = threading.Lock()
         self._logger = lambda: logging.getLogger("healthcheck")
 
@@ -177,9 +206,10 @@ class CheckRunner:
         finally:
             _authorized_check.reset(token)
 
-    def add_check(self, func, *, timeout=None, critical=True, failure_threshold=None):
+    def add_check(self, func, *, timeout=None, critical=True, failure_threshold=None, tags=()):
         if not isinstance(critical, bool):
             raise TypeError("critical must be a boolean")
+        tag_set = frozenset({tags} if isinstance(tags, str) else tags)
         options = _CheckOptions(
             timeout=_validate_timeout(timeout),
             critical=critical,
@@ -188,12 +218,19 @@ class CheckRunner:
                 if failure_threshold is None
                 else _validate_positive_int(failure_threshold, "failure_threshold")
             ),
+            tags=tag_set,
         )
         self.checkers.append(func)
         self._options[func.__name__] = options
 
     def _options_for(self, checker):
         return self._options.get(checker.__name__, _CheckOptions())
+
+    def _select_checkers(self, tags=None):
+        if tags is None:
+            return self.checkers
+        wanted = {tags} if isinstance(tags, str) else set(tags)
+        return [c for c in self.checkers if self._options_for(c).tags & wanted]
 
     def _cache_for_run(self):
         if not self.cache_enabled or self.details_authorized:
@@ -210,11 +247,12 @@ class CheckRunner:
             return {**result, "output": "Password required"}
         return result
 
-    def _results(self):
+    def _results(self, tags=None):
+        checkers = self._select_checkers(tags)
         cache = self._cache_for_run()
-        results = [None] * len(self.checkers)
+        results = [None] * len(checkers)
         pending = []
-        for index, check in enumerate(self.checkers):
+        for index, check in enumerate(checkers):
             cached = self._cached(cache, check.__name__)
             if cached is not None:
                 results[index] = cached
@@ -239,11 +277,12 @@ class CheckRunner:
                 results[index] = result
         return sorted(results, key=_sort_key)
 
-    async def _results_async(self):
+    async def _results_async(self, tags=None):
+        checkers = self._select_checkers(tags)
         cache = await asyncio.to_thread(self._cache_for_run)
-        results = [None] * len(self.checkers)
+        results = [None] * len(checkers)
         pending = []
-        for index, check in enumerate(self.checkers):
+        for index, check in enumerate(checkers):
             cached = await asyncio.to_thread(self._cached, cache, check.__name__)
             if cached is not None:
                 results[index] = cached
@@ -268,19 +307,20 @@ class CheckRunner:
                 results[index] = result
         return sorted(results, key=_sort_key)
 
-    def run(self):
+    def run(self, *, tags=None):
         """Return a JSON-ready snapshot, using cached results when available."""
-        return format_results(self._results())
+        return format_results(self._results(tags=tags))
 
-    async def run_async(self):
+    async def run_async(self, *, tags=None):
         """Return a cached snapshot for a mix of sync and async checks."""
-        return format_results(await self._results_async())
+        return format_results(await self._results_async(tags=tags))
 
-    def run_fresh(self, success_ttl=None, *, include_details=False):
+    def run_fresh(self, success_ttl=None, *, include_details=False, tags=None):
         """Bypass shared caching and logging. Keep trusted results private."""
+        checkers = self._select_checkers(tags)
         ttl = self.success_ttl if success_ttl is None else float(success_ttl)
         with self._authorization(include_details):
-            if self.parallel and len(self.checkers) > 1:
+            if self.parallel and len(checkers) > 1:
                 with ThreadPoolExecutor(max_workers=self.max_workers) as executor:
                     futures = [
                         (
@@ -294,33 +334,34 @@ class CheckRunner:
                                 diagnostic=include_details,
                             ),
                         )
-                        for check in self.checkers
+                        for check in checkers
                     ]
                     return {name: future.result() for name, future in futures}
             return {
                 check.__name__: self._run_check(check, ttl, False, diagnostic=include_details)
-                for check in self.checkers
+                for check in checkers
             }
 
-    async def run_fresh_async(self, success_ttl=None, *, include_details=False):
+    async def run_fresh_async(self, success_ttl=None, *, include_details=False, tags=None):
+        checkers = self._select_checkers(tags)
         ttl = self.success_ttl if success_ttl is None else float(success_ttl)
         with self._authorization(include_details):
-            if self.parallel and len(self.checkers) > 1:
+            if self.parallel and len(checkers) > 1:
                 executed = await asyncio.gather(
                     *(
                         self._run_async(check, ttl, False, diagnostic=include_details)
-                        for check in self.checkers
+                        for check in checkers
                     )
                 )
                 return {
                     check.__name__: result
-                    for check, result in zip(self.checkers, executed, strict=True)
+                    for check, result in zip(checkers, executed, strict=True)
                 }
             return {
                 check.__name__: await self._run_async(
                     check, ttl, False, diagnostic=include_details
                 )
-                for check in self.checkers
+                for check in checkers
             }
 
     def run_check(self, checker):
@@ -412,6 +453,19 @@ class CheckRunner:
             else options.failure_threshold
         )
         passed, dampened = self._apply_threshold(checker.__name__, bool(passed), threshold)
+        status_label = "passed" if passed else ("failed" if options.critical else "degraded")
+        previous_status = None
+        if self.on_status_change is not None:
+            with self._failure_lock:
+                previous_status = self._last_status.get(checker.__name__)
+                self._last_status[checker.__name__] = status_label
+            if previous_status is not None and previous_status != status_label:
+                try:
+                    self.on_status_change(checker.__name__, previous_status, status_label)
+                except Exception:
+                    self._logger().warning(
+                        "Health check status change callback failed for %s", checker.__name__
+                    )
         for observer in self.observers:
             try:
                 observer.record(checker.__name__, passed, elapsed)

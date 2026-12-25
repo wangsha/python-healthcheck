@@ -13,12 +13,12 @@ value. Function names identify checks in reports, caches and metrics.
 
 | Method | Result |
 | --- | --- |
-| `add_check(func, *, timeout=None, critical=True, failure_threshold=None)` | Register a check in execution order with optional per-check timeout, criticality and failure threshold. |
-| `run()` | Return a snapshot of synchronous checks, using the cache when enabled. |
-| `await run_async()` | Return the same snapshot for async or mixed checks. Synchronous checks run in worker threads. |
+| `add_check(func, *, timeout=None, critical=True, failure_threshold=None, tags=())` | Register a check in execution order with optional timeout, criticality, failure threshold and tags. |
+| `run(*, tags=None)` | Return a snapshot of synchronous checks (optionally filtered by tag), using the cache when enabled. |
+| `await run_async(*, tags=None)` | Return the same snapshot for async or mixed checks. Synchronous checks run in worker threads. |
 | `run_check(checker)` | Execute one synchronous check and return its raw result. |
-| `run_fresh(success_ttl=None, *, include_details=False)` | Run all checks without reading or writing the cache. Return raw results keyed by check name. |
-| `await run_fresh_async(success_ttl=None, *, include_details=False)` | Run fresh async or mixed checks and return the same mapping. |
+| `run_fresh(success_ttl=None, *, include_details=False, tags=None)` | Run all checks without reading or writing the cache. Return raw results keyed by check name. |
+| `await run_fresh_async(success_ttl=None, *, include_details=False, tags=None)` | Run fresh async or mixed checks and return the same mapping. |
 
 Snapshots contain `status`, `timestamp`, `summary`, `failed_checks` and
 `results`. Critical failures appear first, followed by degraded non-critical
@@ -46,6 +46,7 @@ These keyword arguments also apply to `HealthCheck`.
 | `parallel` | `False` | Run uncached checks concurrently (thread pool for sync, `asyncio.gather` for async). |
 | `max_workers` | `None` | Maximum worker threads when `parallel=True` in synchronous runs. |
 | `failure_threshold` | `1` | Consecutive raw failures required before reporting a check as failed or degraded. |
+| `on_status_change` | `None` | Callback `(name, previous_status, new_status)` invoked when a check changes status. |
 
 `details_protected` indicates whether a password is configured.
 `details_authorized` is true during an unlocked request or a trusted fresh
@@ -55,6 +56,7 @@ results in a public cache.
 ### Helpers
 
 - `healthcheck.format_results(results.values())` converts a fresh result mapping into a snapshot.
+- `healthcheck.format_health_json(results.values())` converts results into an IETF `application/health+json` document (also served automatically when a client sends `Accept: application/health+json`).
 - `healthcheck.discover_version(source)` searches a file or directory for a static version string and returns `None` if no version is found.
 
 ## Web adapters
@@ -125,3 +127,11 @@ dependencies:
   — in-process dead-man's switch; background workers call `check.beat()` to stay healthy.
 - `file_freshness_check(path, *, max_age_seconds, name=None)`
   — cross-process dead-man's switch checking that a sentinel file exists and was modified recently.
+- `memory_check(*, max_rss_mb, name=None)`
+  — verifies process resident memory (RSS) via `resource.getrusage`.
+- `domain_expiry_check(domain, *, min_days_remaining=30, timeout=10.0, rdap_base_url="https://rdap.org/domain/", name=None)`
+  — verifies domain expiration via RDAP over HTTPS.
+- `smtp_check(host, port=587, *, use_tls=True, timeout=5.0, name=None)`
+  — verifies SMTP connectivity with `smtplib` `NOOP` and optional STARTTLS.
+
+Run one-shot checks from the CLI with `python-healthcheck check https://example.com --keyword ok --tls-days 14`.

@@ -2,13 +2,17 @@ import asyncio
 import io
 import json
 import os
+import resource
 import shutil
+import smtplib
 import socket
 import ssl
+import sys
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
@@ -18,10 +22,13 @@ from healthcheck.checks import (
     _NoRedirectHandler,
     disk_space_check,
     dns_check,
+    domain_expiry_check,
     event_loop_lag_check,
     file_freshness_check,
     heartbeat_check,
     http_check,
+    memory_check,
+    smtp_check,
     tcp_check,
     tls_certificate_check,
     udp_check,
@@ -531,3 +538,104 @@ def test_file_freshness_check(tmp_path):
     passed, output = check()
     assert passed is False
     assert "max 60.0s" in output["reason"]
+
+
+def test_memory_check(monkeypatch):
+    with pytest.raises(ValueError):
+        memory_check(max_rss_mb=0)
+
+    rss_value = 50 * 1024 * 1024 if sys.platform == "darwin" else 50 * 1024
+    monkeypatch.setattr(resource, "getrusage", lambda who: SimpleNamespace(ru_maxrss=rss_value))
+
+    ok_check = memory_check(max_rss_mb=100)
+    assert ok_check.__name__ == "memory_rss"
+    passed, output = ok_check()
+    assert passed is True
+    assert output["rss_mb"] == 50.0
+
+    passed, output = memory_check(max_rss_mb=25)()
+    assert passed is False
+    assert "exceeded 25.0MB" in output["reason"]
+
+
+def test_domain_expiry_check(monkeypatch):
+    with pytest.raises(ValueError):
+        domain_expiry_check("example.com", min_days_remaining=-1)
+    with pytest.raises(ValueError):
+        domain_expiry_check("example.com", rdap_base_url="ftp://rdap.org")
+
+    future = (datetime.now(timezone.utc) + timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    payload = json.dumps(
+        {"events": [{"eventAction": "expiration", "eventDate": future}]}
+    ).encode()
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda req, timeout, context: _FakeResponse(200, payload)
+    )
+
+    check = domain_expiry_check("example.com", min_days_remaining=30)
+    assert check.__name__ == "domain_example_com"
+    passed, output = check()
+    assert passed is True
+    assert 59 <= output["days_remaining"] <= 61
+
+    passed, output = domain_expiry_check("example.com", min_days_remaining=90)()
+    assert passed is False
+    assert "Domain expires in" in output["reason"]
+
+    # Missing expiration event
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda req, timeout, context: _FakeResponse(200, b"{}")
+    )
+    passed, output = domain_expiry_check("example.com")()
+    assert passed is False
+    assert "No expiration event" in output["reason"]
+
+    # Invalid date format
+    bad_date = json.dumps(
+        {"events": [{"eventAction": "expiration", "eventDate": "not-a-date"}]}
+    ).encode()
+    monkeypatch.setattr(
+        urllib.request, "urlopen", lambda req, timeout, context: _FakeResponse(200, bad_date)
+    )
+    passed, output = domain_expiry_check("example.com")()
+    assert passed is False
+    assert "error" in output
+
+    # Network error
+    monkeypatch.setattr(
+        urllib.request, "urlopen", MagicMock(side_effect=urllib.error.URLError("offline"))
+    )
+    passed, output = domain_expiry_check("example.com")()
+    assert passed is False
+    assert "offline" in output["error"]
+
+
+def test_smtp_check(monkeypatch):
+    with pytest.raises(TypeError):
+        smtp_check("smtp.example.com", use_tls="yes")
+
+    fake_client = MagicMock()
+    fake_client.__enter__.return_value = fake_client
+    fake_client.noop.return_value = (250, b"OK")
+    monkeypatch.setattr(smtplib, "SMTP", lambda host, port, timeout: fake_client)
+
+    check = smtp_check("smtp.example.com")
+    assert check.__name__ == "smtp_smtp_example_com_587"
+    passed, output = check()
+    assert passed is True
+    assert output["smtp_code"] == 250
+    fake_client.starttls.assert_called_once()
+
+    fake_client.starttls.reset_mock()
+    fake_client.noop.return_value = (421, b"Closing")
+    passed, output = smtp_check("smtp.example.com", port=25, use_tls=False)()
+    assert passed is False
+    assert "Unexpected SMTP NOOP code 421" in output["reason"]
+    fake_client.starttls.assert_not_called()
+
+    monkeypatch.setattr(
+        smtplib, "SMTP", MagicMock(side_effect=smtplib.SMTPConnectError(421, "down"))
+    )
+    passed, output = smtp_check("smtp.example.com")()
+    assert passed is False
+    assert "error" in output

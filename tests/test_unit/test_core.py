@@ -368,3 +368,59 @@ def test_consecutive_failure_threshold_and_recovery():
     runner.cache["flaky"]["expires"] = 0
     sixth = asyncio.run(runner.run_async())
     assert sixth["status"] == "success"
+
+
+def test_status_change_callback_and_tags():
+    with pytest.raises(TypeError):
+        CheckRunner(on_status_change="not-callable")
+
+    transitions = []
+
+    def on_change(name, previous, current):
+        transitions.append((name, previous, current))
+        if name == "broken_cb":
+            raise RuntimeError("webhook failed")
+
+    states = {"db": True, "cache": True, "broken_cb": True}
+
+    def db():
+        return states["db"], "ok"
+
+    def cache():
+        return states["cache"], "ok"
+
+    def broken_cb():
+        return states["broken_cb"], "ok"
+
+    runner = CheckRunner(cache=False, on_status_change=on_change, log_on_failure=False)
+    runner.add_check(db, tags=["db", "critical"])
+    runner.add_check(cache, critical=False, tags="cache")
+    runner.add_check(broken_cb, tags=["alerts"])
+
+    # Initial run establishes baseline without firing transitions
+    assert runner.run()["status"] == "success"
+    assert transitions == []
+
+    # Tag filtering works in sync, async, and fresh runs
+    assert [r["checker"] for r in runner.run(tags="db")["results"]] == ["db"]
+    assert [r["checker"] for r in asyncio.run(runner.run_async(tags=["cache"]))["results"]] == [
+        "cache"
+    ]
+    assert list(runner.run_fresh(tags="db")) == ["db"]
+    assert list(asyncio.run(runner.run_fresh_async(tags=["cache"]))) == ["cache"]
+
+    # State changes fire transitions; callback errors are caught
+    states["db"] = False
+    states["cache"] = False
+    states["broken_cb"] = False
+    runner.run()
+    assert transitions == [
+        ("db", "passed", "failed"),
+        ("cache", "passed", "degraded"),
+        ("broken_cb", "passed", "failed"),
+    ]
+
+    # Recovery fires transition back to passed
+    states["db"] = True
+    runner.run(tags="db")
+    assert transitions[-1] == ("db", "failed", "passed")

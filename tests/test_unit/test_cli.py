@@ -87,3 +87,47 @@ def test_demo_bootstrap(monkeypatch, capsys):
             "9000",
         ],
     )
+
+
+def test_cli_check_subcommand(monkeypatch, capsys):
+    import json
+
+    monkeypatch.setattr(
+        cli, "http_check", lambda *a, **kw: lambda: (True, {"status_code": 200})
+    )
+    monkeypatch.setattr(
+        cli, "tls_certificate_check", lambda *a, **kw: lambda: (True, {"days_remaining": 30})
+    )
+    monkeypatch.setattr(cli, "tcp_check", lambda *a, **kw: lambda: (True, {"port": 5432}))
+    monkeypatch.setattr(
+        cli, "dns_check", lambda *a, **kw: lambda: (True, {"addresses": ["1.2.3.4"]})
+    )
+
+    rc = cli.main(
+        [
+            "check",
+            "https://api.example.com/ok",
+            "--keyword",
+            "ok",
+            "--tls-days",
+            "14",
+            "--tcp",
+            "db.internal:5432",
+            "--dns",
+            "api.example.com",
+        ]
+    )
+    assert rc == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "success"
+
+    # Failure exits with 1
+    monkeypatch.setattr(cli, "dns_check", lambda *a, **kw: lambda: (False, {"error": "NX"}))
+    assert cli.main(["check", "--dns", "missing.example.com"]) == 1
+    assert json.loads(capsys.readouterr().out)["status"] == "failure"
+
+    # Validation errors
+    with pytest.raises(SystemExit):
+        cli.main(["check"])
+    with pytest.raises(SystemExit):
+        cli.main(["check", "--tcp", "invalid"])
