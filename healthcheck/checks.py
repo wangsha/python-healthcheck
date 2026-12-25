@@ -1,5 +1,6 @@
-"""Built-in, stdlib-only HTTP and TLS certificate health check factories."""
+"""Built-in, stdlib-only HTTP, API, TLS, TCP, UDP, and DNS health check factories."""
 
+import json
 import re
 import socket
 import ssl
@@ -7,7 +8,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import datetime, timezone
 
 
@@ -23,10 +24,22 @@ def _validate_name(name, default):
     return name
 
 
-def _validate_timeout(timeout):
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
-        raise ValueError("timeout must be a positive number")
-    return float(timeout)
+def _validate_positive_number(value, param):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value <= 0:
+        raise ValueError(f"{param} must be a positive number")
+    return float(value)
+
+
+def _validate_host(host):
+    if not isinstance(host, str) or not host.strip() or any(c in host for c in " :/"):
+        raise ValueError("host must be a valid hostname without scheme or port")
+    return host
+
+
+def _validate_port(port):
+    if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
+        raise ValueError("port must be an integer between 1 and 65535")
+    return port
 
 
 def _validate_statuses(expected_status):
@@ -49,6 +62,16 @@ def _validate_keyword(value, param):
     return value
 
 
+def _lookup_json_path(data, path):
+    current = data
+    for segment in path.split("."):
+        if isinstance(current, Mapping) and segment in current:
+            current = current[segment]
+        else:
+            return False, None
+    return True, current
+
+
 class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -63,25 +86,47 @@ def http_check(
     keyword: str | None = None,
     keyword_absent: str | None = None,
     case_sensitive: bool = True,
-    headers: dict[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
+    body: bytes | str | None = None,
+    json_body=None,
+    response_headers: Mapping[str, str] | None = None,
+    json_checks: Mapping[str, object] | None = None,
+    max_latency_ms: float | None = None,
     timeout: float = 10.0,
     follow_redirects: bool = True,
     verify_tls: bool = True,
     max_bytes: int = 1_048_576,
 ):
-    """Create a health check for an HTTP(S) endpoint with optional keyword assertions."""
+    """Create a health check for an HTTP(S) or JSON API endpoint."""
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError("url must use http or https with a valid hostname")
     statuses = _validate_statuses(expected_status)
     must_exist = _validate_keyword(keyword, "keyword")
     must_not_exist = _validate_keyword(keyword_absent, "keyword_absent")
-    timeout_s = _validate_timeout(timeout)
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    latency_limit = (
+        None
+        if max_latency_ms is None
+        else _validate_positive_number(max_latency_ms, "max_latency_ms")
+    )
+    if body is not None and json_body is not None:
+        raise ValueError("Specify at most one of body or json_body")
     if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
         raise ValueError("max_bytes must be a positive integer")
     check_name = _validate_name(name, f"http_{_slug(parsed.hostname)}")
     request_headers = dict(headers or {})
-    read_body = must_exist is not None or must_not_exist is not None
+    if json_body is not None:
+        payload = json.dumps(json_body).encode("utf-8")
+        if not any(k.lower() == "content-type" for k in request_headers):
+            request_headers["Content-Type"] = "application/json"
+    elif isinstance(body, str):
+        payload = body.encode("utf-8")
+    else:
+        payload = body
+    expected_headers = dict(response_headers or {})
+    expected_json = dict(json_checks or {})
+    read_body = must_exist is not None or must_not_exist is not None or bool(expected_json)
 
     def check():
         start = time.perf_counter()
@@ -92,15 +137,17 @@ def http_check(
         if not follow_redirects:
             handlers.append(_NoRedirectHandler())
         opener = urllib.request.build_opener(*handlers)
-        req = urllib.request.Request(url, headers=request_headers, method=method)
+        req = urllib.request.Request(url, data=payload, headers=request_headers, method=method)
         try:
             try:
                 with opener.open(req, timeout=timeout_s) as response:
                     status = response.status
-                    body = response.read(max_bytes) if read_body else b""
+                    resp_headers = {k.lower(): v for k, v in response.headers.items()}
+                    raw = response.read(max_bytes) if read_body else b""
             except urllib.error.HTTPError as err:
                 status = err.code
-                body = err.read(max_bytes) if read_body else b""
+                resp_headers = {k.lower(): v for k, v in err.headers.items()}
+                raw = err.read(max_bytes) if read_body else b""
                 err.close()
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             latency_ms = round((time.perf_counter() - start) * 1000, 2)
@@ -111,8 +158,16 @@ def http_check(
         if status not in statuses:
             result["reason"] = f"Unexpected HTTP status {status}"
             return False, result
+        if latency_limit is not None and latency_ms > latency_limit:
+            result["reason"] = f"Response took {latency_ms}ms (max {latency_limit}ms)"
+            return False, result
+        for header_name, expected_val in expected_headers.items():
+            actual_val = resp_headers.get(header_name.lower())
+            if actual_val is None or expected_val not in actual_val:
+                result["reason"] = f"Header {header_name!r} did not match {expected_val!r}"
+                return False, result
         if read_body:
-            text = body.decode("utf-8", errors="replace")
+            text = raw.decode("utf-8", errors="replace")
             haystack = text if case_sensitive else text.casefold()
             if must_exist is not None:
                 needle = must_exist if case_sensitive else must_exist.casefold()
@@ -124,6 +179,17 @@ def http_check(
                 if forbidden in haystack:
                     result["reason"] = f"Forbidden keyword {must_not_exist!r} found"
                     return False, result
+            if expected_json:
+                try:
+                    parsed_json = json.loads(text)
+                except ValueError as exc:
+                    result["reason"] = f"Invalid JSON response: {exc}"
+                    return False, result
+                for path, expected_val in expected_json.items():
+                    found, actual_val = _lookup_json_path(parsed_json, path)
+                    if not found or actual_val != expected_val:
+                        result["reason"] = f"JSON field {path!r} did not match {expected_val!r}"
+                        return False, result
         return True, result
 
     check.__name__ = check_name
@@ -139,17 +205,15 @@ def tls_certificate_check(
     timeout: float = 5.0,
 ):
     """Create a health check verifying TLS certificate validity and expiration."""
-    if not isinstance(host, str) or not host.strip() or any(c in host for c in " :/"):
-        raise ValueError("host must be a valid hostname without scheme or port")
-    if isinstance(port, bool) or not isinstance(port, int) or not (1 <= port <= 65535):
-        raise ValueError("port must be an integer between 1 and 65535")
+    _validate_host(host)
+    _validate_port(port)
     if (
         isinstance(min_days_remaining, bool)
         or not isinstance(min_days_remaining, (int, float))
         or min_days_remaining < 0
     ):
         raise ValueError("min_days_remaining must be a non-negative number")
-    timeout_s = _validate_timeout(timeout)
+    timeout_s = _validate_positive_number(timeout, "timeout")
     check_name = _validate_name(name, f"tls_{_slug(host)}")
 
     def check():
@@ -163,8 +227,7 @@ def tls_certificate_check(
         except (ssl.SSLError, TimeoutError, OSError) as exc:
             return False, {"host": host, "port": port, "error": str(exc)}
 
-        not_after = cert["notAfter"]
-        expires_ts = ssl.cert_time_to_seconds(not_after)
+        expires_ts = ssl.cert_time_to_seconds(cert["notAfter"])
         expires_at = datetime.fromtimestamp(expires_ts, timezone.utc).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
@@ -180,6 +243,146 @@ def tls_certificate_check(
                 f"Certificate expires in {days_remaining} days "
                 f"(minimum {min_days_remaining} days)"
             )
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def tcp_check(
+    host: str,
+    port: int,
+    *,
+    name: str | None = None,
+    timeout: float = 3.0,
+    max_latency_ms: float | None = None,
+):
+    """Create a TCP port connectivity health check."""
+    _validate_host(host)
+    _validate_port(port)
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    latency_limit = (
+        None
+        if max_latency_ms is None
+        else _validate_positive_number(max_latency_ms, "max_latency_ms")
+    )
+    check_name = _validate_name(name, f"tcp_{_slug(host)}_{port}")
+
+    def check():
+        start = time.perf_counter()
+        try:
+            with socket.create_connection((host, port), timeout=timeout_s):
+                pass
+        except (TimeoutError, OSError) as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            return False, {
+                "host": host,
+                "port": port,
+                "error": str(exc),
+                "latency_ms": latency_ms,
+            }
+        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        result = {"host": host, "port": port, "latency_ms": latency_ms}
+        if latency_limit is not None and latency_ms > latency_limit:
+            result["reason"] = f"Connect took {latency_ms}ms (max {latency_limit}ms)"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def udp_check(
+    host: str,
+    port: int,
+    *,
+    payload: bytes = b"",
+    expected_response: bytes | None = None,
+    expect_response: bool = False,
+    name: str | None = None,
+    timeout: float = 3.0,
+    max_bytes: int = 4096,
+):
+    """Create a UDP port health check with optional response verification."""
+    _validate_host(host)
+    _validate_port(port)
+    if not isinstance(payload, bytes):
+        raise TypeError("payload must be bytes")
+    if expected_response is not None and not isinstance(expected_response, bytes):
+        raise TypeError("expected_response must be bytes")
+    timeout_s = _validate_positive_number(timeout, "timeout")
+    if isinstance(max_bytes, bool) or not isinstance(max_bytes, int) or max_bytes < 1:
+        raise ValueError("max_bytes must be a positive integer")
+    check_name = _validate_name(name, f"udp_{_slug(host)}_{port}")
+    await_reply = expect_response or expected_response is not None
+
+    def check():
+        start = time.perf_counter()
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.settimeout(timeout_s)
+                sock.sendto(payload, (host, port))
+                reply = sock.recvfrom(max_bytes)[0] if await_reply else b""
+        except (TimeoutError, OSError) as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            return False, {
+                "host": host,
+                "port": port,
+                "error": str(exc),
+                "latency_ms": latency_ms,
+            }
+        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        result = {"host": host, "port": port, "latency_ms": latency_ms}
+        if expected_response is not None and expected_response not in reply:
+            result["reason"] = "Expected UDP response not received"
+            return False, result
+        return True, result
+
+    check.__name__ = check_name
+    return check
+
+
+def dns_check(
+    host: str,
+    *,
+    expected: str | Iterable[str] | None = None,
+    name: str | None = None,
+):
+    """Create a DNS resolution health check with optional expected IP assertions."""
+    _validate_host(host)
+    if expected is None:
+        expected_ips = None
+    elif isinstance(expected, str):
+        if not expected.strip():
+            raise ValueError(
+                "expected must be a nonempty IP string or collection of IP strings"
+            )
+        expected_ips = frozenset({expected})
+    elif isinstance(expected, Iterable) and not isinstance(expected, bytes):
+        values = list(expected)
+        if not values or not all(isinstance(v, str) and v.strip() for v in values):
+            raise ValueError(
+                "expected must be a nonempty IP string or collection of IP strings"
+            )
+        expected_ips = frozenset(values)
+    else:
+        raise ValueError("expected must be a nonempty IP string or collection of IP strings")
+    check_name = _validate_name(name, f"dns_{_slug(host)}")
+
+    def check():
+        start = time.perf_counter()
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except OSError as exc:
+            latency_ms = round((time.perf_counter() - start) * 1000, 2)
+            return False, {"host": host, "error": str(exc), "latency_ms": latency_ms}
+        addresses = sorted({info[4][0] for info in infos})
+        latency_ms = round((time.perf_counter() - start) * 1000, 2)
+        result = {"host": host, "addresses": addresses, "latency_ms": latency_ms}
+        if expected_ips is not None and not expected_ips.issubset(addresses):
+            missing = sorted(expected_ips - set(addresses))
+            result["reason"] = f"Expected DNS address(es) missing: {', '.join(missing)}"
             return False, result
         return True, result
 

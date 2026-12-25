@@ -1,5 +1,8 @@
 import io
+import json
+import socket
 import ssl
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -8,12 +11,20 @@ from unittest.mock import MagicMock
 import pytest
 
 from healthcheck import CheckRunner
-from healthcheck.checks import _NoRedirectHandler, http_check, tls_certificate_check
+from healthcheck.checks import (
+    _NoRedirectHandler,
+    dns_check,
+    http_check,
+    tcp_check,
+    tls_certificate_check,
+    udp_check,
+)
 
 
 class _FakeResponse:
-    def __init__(self, status: int, body: bytes):
+    def __init__(self, status: int, body: bytes, headers: dict[str, str] | None = None):
         self.status = status
+        self.headers = headers or {}
         self._buf = io.BytesIO(body)
 
     def read(self, n=-1):
@@ -41,6 +52,10 @@ def test_http_check_validation():
     for bad_timeout in (0, -1, True, "5"):
         with pytest.raises(ValueError):
             http_check("https://example.com", timeout=bad_timeout)
+        with pytest.raises(ValueError):
+            http_check("https://example.com", max_latency_ms=bad_timeout)
+    with pytest.raises(ValueError):
+        http_check("https://example.com", body="raw", json_body={"a": 1})
     for bad_bytes in (0, -10, False, "100"):
         with pytest.raises(ValueError):
             http_check("https://example.com", max_bytes=bad_bytes)
@@ -49,18 +64,27 @@ def test_http_check_validation():
             http_check("https://example.com", name=bad_name)
 
 
-def test_http_check_status_keywords_redirects_and_headers(monkeypatch):
-    seen_handlers = []
+def test_http_check_status_keywords_api_and_latency(monkeypatch):
+    seen_requests = []
 
     def fake_build_opener(*handlers):
-        seen_handlers.append(handlers)
         no_redirect = any(isinstance(h, _NoRedirectHandler) for h in handlers)
         opener = MagicMock()
 
         def fake_open(req, timeout):
+            seen_requests.append(req)
             url = req.full_url
             if url.endswith("/ok"):
-                return _FakeResponse(200, b"Service is Operational")
+                return _FakeResponse(
+                    200,
+                    b"Service is Operational",
+                    {"Content-Type": "text/plain; charset=utf-8"},
+                )
+            if url.endswith("/api"):
+                payload = json.dumps({"status": "ok", "db": {"connected": True}}).encode()
+                return _FakeResponse(200, payload, {"Content-Type": "application/json"})
+            if url.endswith("/bad-json"):
+                return _FakeResponse(200, b"not-json", {"Content-Type": "application/json"})
             if url.endswith("/maintenance"):
                 return _FakeResponse(200, b"Service is Operational - Maintenance in progress")
             if url.endswith("/redirect"):
@@ -78,6 +102,9 @@ def test_http_check_status_keywords_redirects_and_headers(monkeypatch):
                     url, 404, "Not Found", {}, io.BytesIO(b"missing page")
                 )
             if url.endswith("/slow"):
+                time.sleep(0.02)
+                return _FakeResponse(200, b"slow ok")
+            if url.endswith("/timeout"):
                 raise TimeoutError("timed out")
             raise urllib.error.HTTPError(url, 500, "Error", {}, io.BytesIO(b"internal error"))
 
@@ -153,9 +180,11 @@ def test_http_check_status_keywords_redirects_and_headers(monkeypatch):
     assert passed is True
     assert output["status_code"] == 302
 
-    # Custom headers sent, never leaked in output; verify_tls=False path
+    # Custom headers sent, never leaked in output; verify_tls=False path; raw str body
     passed, output = http_check(
         "https://api.example.com/auth",
+        method="POST",
+        body="ping",
         expected_status=range(200, 300),
         headers={"Authorization": "Bearer secret"},
         keyword="authorized",
@@ -163,9 +192,47 @@ def test_http_check_status_keywords_redirects_and_headers(monkeypatch):
     )()
     assert passed is True
     assert "secret" not in str(output)
+    assert seen_requests[-1].data == b"ping"
+
+    # API monitoring: json_body, response_headers, nested json_checks
+    passed, output = http_check(
+        "https://api.example.com/api",
+        method="POST",
+        json_body={"probe": True},
+        response_headers={"Content-Type": "application/json"},
+        json_checks={"status": "ok", "db.connected": True},
+    )()
+    assert passed is True
+    assert seen_requests[-1].get_header("Content-type") == "application/json"
+
+    # Header assertion failure
+    passed, output = http_check(
+        "https://api.example.com/api",
+        response_headers={"X-Custom": "expected"},
+    )()
+    assert passed is False
+    assert "Header 'X-Custom'" in output["reason"]
+
+    # JSON field mismatch and invalid JSON
+    passed, output = http_check(
+        "https://api.example.com/api", json_checks={"db.missing": True}
+    )()
+    assert passed is False
+    assert "JSON field 'db.missing'" in output["reason"]
+
+    passed, output = http_check(
+        "https://api.example.com/bad-json", json_checks={"status": "ok"}
+    )()
+    assert passed is False
+    assert "Invalid JSON response" in output["reason"]
+
+    # Slow response alert (max_latency_ms)
+    passed, output = http_check("https://api.example.com/slow", max_latency_ms=5)()
+    assert passed is False
+    assert "max 5.0ms" in output["reason"]
 
     # Timeout failure
-    passed, output = http_check("https://api.example.com/slow", timeout=0.05)()
+    passed, output = http_check("https://api.example.com/timeout", timeout=0.05)()
     assert passed is False
     assert "timed out" in output["error"]
 
@@ -246,3 +313,107 @@ def test_tls_certificate_check_expiry_and_errors(monkeypatch):
     passed, output = tls_certificate_check("expired.example.com")()
     assert passed is False
     assert "certificate has expired" in output["error"]
+
+
+def test_tcp_check(monkeypatch):
+    class FakeConn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fast_connect(addr, timeout):
+        return FakeConn()
+
+    monkeypatch.setattr(socket, "create_connection", fast_connect)
+    check = tcp_check("db.internal", 5432)
+    assert check.__name__ == "tcp_db_internal_5432"
+    passed, output = check()
+    assert passed is True
+    assert output["port"] == 5432
+
+    def slow_connect(addr, timeout):
+        time.sleep(0.02)
+        return FakeConn()
+
+    monkeypatch.setattr(socket, "create_connection", slow_connect)
+    passed, output = tcp_check("db.internal", 5432, max_latency_ms=5)()
+    assert passed is False
+    assert "max 5.0ms" in output["reason"]
+
+    monkeypatch.setattr(
+        socket, "create_connection", MagicMock(side_effect=OSError("connection refused"))
+    )
+    passed, output = tcp_check("db.internal", 5432)()
+    assert passed is False
+    assert "connection refused" in output["error"]
+
+
+def test_udp_check(monkeypatch):
+    with pytest.raises(TypeError):
+        udp_check("dns.internal", 53, payload="bad")
+    with pytest.raises(TypeError):
+        udp_check("dns.internal", 53, expected_response="bad")
+    with pytest.raises(ValueError):
+        udp_check("dns.internal", 53, max_bytes=0)
+
+    fake_sock = MagicMock()
+    fake_sock.__enter__.return_value = fake_sock
+    fake_sock.recvfrom.return_value = (b"PONG", ("127.0.0.1", 53))
+    monkeypatch.setattr(socket, "socket", lambda *args, **kwargs: fake_sock)
+
+    # Fire-and-forget UDP send
+    check = udp_check("metrics.internal", 8125, payload=b"ping")
+    assert check.__name__ == "udp_metrics_internal_8125"
+    assert check()[0] is True
+
+    # Expected response match & mismatch
+    assert (
+        udp_check("metrics.internal", 8125, payload=b"PING", expected_response=b"PONG")()[0]
+        is True
+    )
+    passed, output = udp_check(
+        "metrics.internal", 8125, payload=b"PING", expected_response=b"OTHER"
+    )()
+    assert passed is False
+    assert "Expected UDP response not received" in output["reason"]
+
+    # Timeout / socket error
+    fake_sock.recvfrom.side_effect = TimeoutError("udp timeout")
+    passed, output = udp_check("metrics.internal", 8125, expect_response=True)()
+    assert passed is False
+    assert "udp timeout" in output["error"]
+
+
+def test_dns_check(monkeypatch):
+    for bad_expected in ("", "  ", [], [""], 123, b"1.2.3.4"):
+        with pytest.raises(ValueError):
+            dns_check("api.example.com", expected=bad_expected)
+
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("1.2.3.4", 0)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("5.6.7.8", 0)),
+        ],
+    )
+    check = dns_check("api.example.com")
+    assert check.__name__ == "dns_api_example_com"
+    passed, output = check()
+    assert passed is True
+    assert output["addresses"] == ["1.2.3.4", "5.6.7.8"]
+
+    assert dns_check("api.example.com", expected="1.2.3.4")()[0] is True
+    assert dns_check("api.example.com", expected=["1.2.3.4", "5.6.7.8"])()[0] is True
+    passed, output = dns_check("api.example.com", expected=["1.2.3.4", "9.9.9.9"])()
+    assert passed is False
+    assert "9.9.9.9" in output["reason"]
+
+    monkeypatch.setattr(
+        socket, "getaddrinfo", MagicMock(side_effect=socket.gaierror("NXDOMAIN"))
+    )
+    passed, output = dns_check("missing.example.com")()
+    assert passed is False
+    assert "NXDOMAIN" in output["error"]

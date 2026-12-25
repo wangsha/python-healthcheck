@@ -103,10 +103,17 @@ See [Shared Redis cache](/operations#shared-redis-cache).
 `healthcheck.checks` provides stdlib-only check factories with zero extra
 dependencies:
 
-- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, timeout=10.0, follow_redirects=True, verify_tls=True, max_bytes=1_048_576)`
-  — checks an `http://` or `https://` endpoint for reachability, expected HTTP status
-  code(s), required `keyword`, and/or forbidden `keyword_absent`. Request headers are
-  never included in check output, and body reads are capped at `max_bytes`.
+- `http_check(url, *, name=None, method="GET", expected_status=200, keyword=None, keyword_absent=None, case_sensitive=True, headers=None, body=None, json_body=None, response_headers=None, json_checks=None, max_latency_ms=None, timeout=10.0, follow_redirects=True, verify_tls=True, max_bytes=1_048_576)`
+  — checks an `http://` or `https://` endpoint or JSON API for reachability, expected HTTP
+  status code(s), required `keyword`, forbidden `keyword_absent`, response headers,
+  dot-separated JSON fields (`json_checks`), and slow-response SLA (`max_latency_ms`).
+  Request headers are never included in check output, and body reads are capped at `max_bytes`.
 - `tls_certificate_check(host, port=443, *, name=None, min_days_remaining=14, timeout=5.0)`
   — verifies TLS certificate validity, hostname match, and days remaining until expiry.
   Pair with `critical=False` on `add_check()` for early `degraded` expiry warnings.
+- `tcp_check(host, port, *, name=None, timeout=3.0, max_latency_ms=None)`
+  — checks TCP port reachability and optional connect latency SLA.
+- `udp_check(host, port, *, payload=b"", expected_response=None, expect_response=False, name=None, timeout=3.0, max_bytes=4096)`
+  — sends a UDP datagram and optionally validates a response payload.
+- `dns_check(host, *, expected=None, name=None)`
+  — verifies DNS resolution and optionally asserts expected IP address(es).
