@@ -85,7 +85,11 @@ main:has(#failed:checked) .ok,main:has(#failed:checked) .warn,main:has(#degraded
 .raw-actions {display:flex;justify-content:flex-end;padding-top:8px}
 #copy-json {padding:6px 11px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);font:11px var(--mono);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
 #copy-json:hover {border-color:var(--ink)}
-.check[hidden] {display:none}
+.group {margin-top:20px}
+.group-head {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--edge)}
+.group-head h3 {margin:0;font:500 13px/1.4 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink)}
+.group-stats {display:flex;gap:10px;font:11px/1.4 var(--mono);text-transform:uppercase;color:var(--muted)}
+.group[hidden],.check[hidden] {display:none}
 .grid {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 96px 180px 112px 85px 14px;gap:12px;padding:15px 0}
 .labels {padding-block:12px}
 summary {cursor:pointer;list-style:none}
@@ -281,7 +285,9 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
   {% endif %}
   <article>
     <div class="grid labels"><span>Check name</span><span>Status</span><span>Duration</span><span id="checked-label">Checked UTC</span><span>Expires in</span></div>
-    {% for item in data.results %}
+    {% for grp in groups %}
+    {% if grp.name %}<section class="group"><div class="group-head"><h3>{{ grp.name }}</h3><span class="group-stats">{% if grp.failed %}<span class="failure">{{ grp.failed }} failed</span>{% endif %}{% if grp.degraded %}<span class="degraded">{{ grp.degraded }} degraded</span>{% endif %}<span class="success">{{ grp.passed }}/{{ grp.checks|length }} passed</span></span></div>{% endif %}
+    {% for item in grp.checks %}
     <details class="check {{ 'ok' if item.passed else ('warn' if item.degraded else 'bad') }}" {{ 'open' if not item.passed }} data-section="check:{{ item.checker }}"{% if item.tags %} data-tags="{{ item.tags|join(' ') }}"{% endif %}>
       <summary class="grid">
         <span class="name" title="{{ item.checker }}">{{ item.checker|check_name }}{% if item.tags %}<span class="tags">{% for tag in item.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</span>{% endif %}</span>
@@ -297,6 +303,8 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
       </summary>
       <div class="output"><small>Output</small><pre>{{ item.output if item.output is string else item.output|tojson(indent=2) }}</pre></div>
     </details>
+    {% endfor %}
+    {% if grp.name %}</section>{% endif %}
     {% endfor %}
   </article>
   {% if metadata %}
@@ -413,6 +421,9 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
           (row.querySelector(".name")?.textContent || "")).toLowerCase();
         const searchMatch = !query || text.includes(query);
         row.hidden = !(tagMatch && searchMatch);
+      }
+      for (const grp of document.querySelectorAll("section.group")) {
+        grp.hidden = !Array.from(grp.querySelectorAll(".check")).some(r => !r.hidden);
       }
     };
     if (tagFilters) {

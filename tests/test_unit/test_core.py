@@ -145,6 +145,8 @@ def test_runner_and_check_option_validation():
         runner.add_check(lambda: (True, "ok"), timeout=0)
     with pytest.raises(ValueError):
         runner.add_check(lambda: (True, "ok"), failure_threshold=0)
+    with pytest.raises(ValueError):
+        runner.add_check(lambda: (True, "ok"), group=" ")
 
 
 def test_per_check_timeouts_sync_and_async():

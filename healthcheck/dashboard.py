@@ -106,6 +106,26 @@ def snapshot(healthcheck, results):
     return data
 
 
+def _grouped_results(results):
+    has_groups = any(item.get("group") for item in results)
+    if not has_groups:
+        return [{"name": None, "checks": results}]
+    buckets = {}
+    for item in results:
+        name = item.get("group") or "Other"
+        buckets.setdefault(name, []).append(item)
+    return [
+        {
+            "name": name,
+            "checks": checks,
+            "passed": sum(1 for i in checks if i["passed"]),
+            "degraded": sum(1 for i in checks if i.get("degraded")),
+            "failed": sum(1 for i in checks if not i["passed"] and not i.get("degraded")),
+        }
+        for name, checks in buckets.items()
+    ]
+
+
 def render_html(healthcheck, results):
     data = snapshot(healthcheck, results)
     tags = sorted({tag for item in data["results"] for tag in item.get("tags", ())})
@@ -120,6 +140,7 @@ def render_html(healthcheck, results):
         nonce=healthcheck.nonce() if healthcheck.nonce else None,
         longest=max((item["duration_ms"] or 0 for item in data["results"]), default=0),
         tags=tags,
+        groups=_grouped_results(data["results"]),
     )
 
 

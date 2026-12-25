@@ -22,6 +22,7 @@ class _CheckOptions:
     critical: bool = True
     failure_threshold: int | None = None
     tags: frozenset[str] = frozenset()
+    group: str | None = None
 
 
 def _validate_timeout(timeout):
@@ -70,6 +71,8 @@ def format_results(results):
                 check["degraded"] = True
         if result.get("tags"):
             check["tags"] = list(result["tags"])
+        if result.get("group"):
+            check["group"] = result["group"]
         checks.append(check)
     durations = [check["duration_ms"] for check in checks]
     checks.sort(key=_sort_key)
@@ -211,9 +214,13 @@ class CheckRunner:
         finally:
             _authorized_check.reset(token)
 
-    def add_check(self, func, *, timeout=None, critical=True, failure_threshold=None, tags=()):
+    def add_check(
+        self, func, *, timeout=None, critical=True, failure_threshold=None, tags=(), group=None
+    ):
         if not isinstance(critical, bool):
             raise TypeError("critical must be a boolean")
+        if group is not None and (not isinstance(group, str) or not group.strip()):
+            raise ValueError("group must be a nonempty string")
         tag_set = frozenset({tags} if isinstance(tags, str) else tags)
         options = _CheckOptions(
             timeout=_validate_timeout(timeout),
@@ -224,12 +231,20 @@ class CheckRunner:
                 else _validate_positive_int(failure_threshold, "failure_threshold")
             ),
             tags=tag_set,
+            group=group,
         )
         self.checkers.append(func)
         self._options[func.__name__] = options
 
     def add_checks(
-        self, funcs, *, timeout=None, critical=True, failure_threshold=None, tags=()
+        self,
+        funcs,
+        *,
+        timeout=None,
+        critical=True,
+        failure_threshold=None,
+        tags=(),
+        group=None,
     ):
         """Register multiple checks sharing the same runner options."""
         for func in funcs:
@@ -239,6 +254,7 @@ class CheckRunner:
                 critical=critical,
                 failure_threshold=failure_threshold,
                 tags=tags,
+                group=group,
             )
 
     def load_checks(self, path):
@@ -521,4 +537,6 @@ class CheckRunner:
             result["critical"] = False
         if options.tags:
             result["tags"] = sorted(options.tags)
+        if options.group:
+            result["group"] = options.group
         return result

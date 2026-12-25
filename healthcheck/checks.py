@@ -566,17 +566,19 @@ def audit_domain(
     min_security_txt_days: float = 14,
     timeout: float = 5.0,
     tags: Iterable[str] = (),
+    group: str | None = None,
 ):
     """Build a continuous production & security audit suite for a domain."""
     _validate_host(domain)
     extra_tags = tuple({tags} if isinstance(tags, str) else tags)
+    group_name = domain if group is None else group
     url = f"https://{domain}"
     slug = _slug(domain)
     suite = [
         (
             dns_check(domain, name=f"{slug}_dns"),
             True,
-            ("audit", "dns", *extra_tags),
+            ("dns", *extra_tags),
         ),
         (
             http_check(
@@ -586,7 +588,7 @@ def audit_domain(
                 timeout=timeout,
             ),
             True,
-            ("audit", "http", *extra_tags),
+            ("http", *extra_tags),
         ),
         (
             tls_certificate_check(
@@ -598,12 +600,12 @@ def audit_domain(
                 timeout=timeout,
             ),
             True,
-            ("audit", "tls", "security", *extra_tags),
+            ("tls", "security", *extra_tags),
         ),
         (
             https_redirect_check(domain, name=f"{slug}_https_redirect", timeout=timeout),
             False,
-            ("audit", "http", "security", *extra_tags),
+            ("security", *extra_tags),
         ),
         (
             security_headers_check(
@@ -613,12 +615,12 @@ def audit_domain(
                 timeout=timeout,
             ),
             False,
-            ("audit", "http", "security", *extra_tags),
+            ("security", *extra_tags),
         ),
         (
             cors_check(url, name=f"{slug}_cors", timeout=timeout),
             False,
-            ("audit", "http", "security", *extra_tags),
+            ("security", *extra_tags),
         ),
         (
             security_txt_check(
@@ -628,7 +630,7 @@ def audit_domain(
                 timeout=timeout,
             ),
             False,
-            ("audit", "security", *extra_tags),
+            ("security", *extra_tags),
         ),
         (
             domain_expiry_check(
@@ -638,13 +640,13 @@ def audit_domain(
                 timeout=timeout,
             ),
             False,
-            ("audit", "domain", "security", *extra_tags),
+            ("domain", *extra_tags),
         ),
     ]
     checks = []
     for check, critical, check_tags in suite:
         if runner is not None:
-            runner.add_check(check, critical=critical, tags=check_tags)
+            runner.add_check(check, critical=critical, tags=check_tags, group=group_name)
         checks.append(check)
     return checks
 
@@ -1067,7 +1069,7 @@ _CHECK_FACTORIES = {
     "security_txt": security_txt_check,
 }
 
-_RUNNER_KEYS = {"critical", "failure_threshold", "tags"}
+_RUNNER_KEYS = {"critical", "failure_threshold", "tags", "group"}
 
 
 def _read_config(path: Path):
