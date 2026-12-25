@@ -14,9 +14,13 @@ readinessProbe:
   periodSeconds: 5
 ```
 
-Match the container port and any route prefix. Budget for sequential checks,
-pool waits, retries and scheduling overhead. Test a dependency outage with
-liveness at 200 and readiness at 503, then recover without restarting.
+Match the container port and any route prefix. Pass `timeout` and `parallel=True`
+to `KubernetesProbes` or `HealthCheck` when independent dependencies should run
+concurrently within a latency budget. Use `critical=False` for non-critical
+checks (such as TLS expiry warnings or optional caches) so degradation does not
+fail `/readyz`, and `failure_threshold > 1` to dampen transient flaps. Test a
+dependency outage with liveness at 200 and readiness at 503, then recover without
+restarting.
 
 Probes bypass caches. The dashboard defaults to a 27-second success TTL and
 9-second failure TTL. Scope Redis prefixes by service, environment, check set

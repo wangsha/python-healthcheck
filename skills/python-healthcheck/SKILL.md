@@ -27,20 +27,37 @@ description: Add, troubleshoot or review Python service health checks with pytho
 
 ## Select a pattern
 
-- [Worker](examples/worker.py) uses CheckRunner. Use `await runner.run_async()`
-  for mixed checks. Derive process exit codes from the snapshot.
+- [Worker](examples/worker.py) uses CheckRunner. Use [Async worker](examples/async_worker.py)
+  and `await runner.run_async()` for mixed sync/async checks. Derive process exit codes from the snapshot.
+- [Declarative checks](examples/checks.toml) loads stdlib checks from `.toml` or `.json`
+  via `health.load_checks(path)` or `python-healthcheck check --config checks.toml`.
 - [Flask](examples/flask_service.py) uses the flask extra. For factories call
   `health.init_app(app, "/healthcheck")` once per app.
 - [FastAPI](examples/fastapi_service.py) uses the fastapi extra. Keep blocking
   drivers in synchronous checks so the async runner can offload them.
 - [Django](examples/django_service.py) uses the django extra. Copy the URL
   patterns into the existing URLconf. Keep the project's own settings.
-- [Probes and telemetry](references/operations.md) explains timeouts, routing
-  and metric labels. [Runnable metrics example](examples/metrics.py).
+- [Probes and telemetry](references/operations.md) explains timeouts, concurrency,
+  degraded checks, thresholds, routing and metric labels. [Runnable metrics example](examples/metrics.py).
 
-The diagnostic endpoint returns 500 on failure by default. Set
+## Built-in checks & resilience
+
+Use `healthcheck.checks` (stdlib-only, zero extra deps) instead of hand-rolling
+common monitors: `http_check` (status, `keyword`, `keyword_absent`, `json_body`,
+`response_headers`, `json_checks`, `max_latency_ms`), `tls_certificate_check`,
+`tcp_check`, `udp_check`, `dns_check`, `domain_expiry_check`, `smtp_check`,
+`disk_space_check`, `memory_check`, `event_loop_lag_check`, `heartbeat_check`,
+`file_freshness_check`, `load_checks`, and `import_cloudflare_zones`.
+
+Configure `timeout`, `parallel=True`, `failure_threshold`, `tags`, and
+`on_status_change` on `CheckRunner`/`HealthCheck` or `add_check`/`add_checks`.
+Mark non-critical dependencies with `critical=False` so failures report
+`"status": "degraded"` (and `200` / `degraded_status`) without failing probes.
+
+The diagnostic endpoint returns 500 on critical failure by default. Set
 `failed_status=503` if that matches the service contract. KubernetesProbes
-returns 503 on failure regardless of dashboard settings. Check access with
-both `Accept: application/json` and `Accept: text/html`. With `details_password`
-configured, names, timings and metadata remain visible. Keep credentials,
-connection strings and raw exception messages out of all returned values.
+returns 503 on critical failure regardless of dashboard settings. Check access with
+`Accept: application/json`, `Accept: application/health+json` (IETF format), and
+`Accept: text/html`. With `details_password` configured, names, timings and metadata
+remain visible. Keep credentials, connection strings and raw exception messages out
+of all returned values.
