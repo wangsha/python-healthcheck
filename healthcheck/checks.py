@@ -90,7 +90,10 @@ _HTTP_VERSIONS = {10: "1.0", 11: "1.1"}
 
 def _tls_context(min_tls_version="1.2"):
     context = ssl.create_default_context()
-    context.minimum_version = _TLS_VERSIONS[min_tls_version]
+    if min_tls_version == "1.3":
+        context.minimum_version = ssl.TLSVersion.TLSv1_3
+    else:
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
     context.check_hostname = True
     context.verify_mode = ssl.CERT_REQUIRED
     return context
@@ -425,7 +428,7 @@ def https_redirect_check(
     expected = (301, 308) if permanent_only else (301, 302, 307, 308)
     check_name = _validate_name(name, f"https_redirect_{_slug(host)}")
     return http_check(
-        f"http://{host}{normalized_path}",
+        urllib.parse.urlunsplit(("http", host, normalized_path, "", "")),
         name=check_name,
         expected_status=expected,
         response_headers={"Location": "https://"},
