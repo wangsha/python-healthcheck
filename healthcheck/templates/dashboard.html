@@ -74,6 +74,12 @@ label:has(:disabled) {opacity:.55;cursor:default}
 input[type=radio] {position:absolute;width:1px;height:1px;opacity:0}
 label:has(:focus-visible) {outline:2px solid var(--green)}
 main:has(#failed:checked) .ok,main:has(#failed:checked) .warn,main:has(#degraded:checked) .ok,main:has(#degraded:checked) .bad,main:has(#passed:checked) .bad,main:has(#passed:checked) .warn {display:none}
+.tag-bar {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px 0;border-bottom:1px solid var(--edge)}
+.tag-bar label {padding:4px 10px;border:1px solid var(--edge);border-radius:999px;color:var(--muted)}
+.tag-bar label:has(:checked) {color:var(--bg);background:var(--ink);border-color:var(--ink)}
+.tags {display:inline-flex;flex-wrap:wrap;gap:5px;margin-left:8px;vertical-align:middle}
+.tag {font:400 10px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);border:1px solid var(--edge);padding:1px 6px;border-radius:999px}
+.check[hidden] {display:none}
 .grid {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 96px 180px 112px 85px 14px;gap:12px;padding:15px 0}
 .labels {padding-block:12px}
 summary {cursor:pointer;list-style:none}
@@ -255,12 +261,19 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
       <label><input name="filter" type="radio" id="passed" value="passed" {{ 'disabled' if not s.passed }}>Passed {{ s.passed }}</label>
     </div>
   </div>
+  {% if tags %}
+  <div class="tag-bar" id="tag-filters" role="radiogroup" aria-label="Filter by tag">
+    <small>Tags</small>
+    <label><input name="tag" type="radio" value="" checked>All</label>
+    {% for tag in tags %}<label><input name="tag" type="radio" value="{{ tag }}">{{ tag }}</label>{% endfor %}
+  </div>
+  {% endif %}
   <article>
     <div class="grid labels"><span>Check name</span><span>Status</span><span>Duration</span><span id="checked-label">Checked UTC</span><span>Expires in</span></div>
     {% for item in data.results %}
-    <details class="check {{ 'ok' if item.passed else ('warn' if item.degraded else 'bad') }}" {{ 'open' if not item.passed }} data-section="check:{{ item.checker }}">
+    <details class="check {{ 'ok' if item.passed else ('warn' if item.degraded else 'bad') }}" {{ 'open' if not item.passed }} data-section="check:{{ item.checker }}"{% if item.tags %} data-tags="{{ item.tags|join(' ') }}"{% endif %}>
       <summary class="grid">
-        <span class="name" title="{{ item.checker }}">{{ item.checker|check_name }}</span>
+        <span class="name" title="{{ item.checker }}">{{ item.checker|check_name }}{% if item.tags %}<span class="tags">{% for tag in item.tags %}<span class="tag">{{ tag }}</span>{% endfor %}</span>{% endif %}</span>
         <span class="badge {{ 'success' if item.passed else ('degraded' if item.degraded else 'failure') }}">
           {{ 'Passed' if item.passed else ('Degraded' if item.degraded else 'Failed') }}
         </span>
@@ -376,6 +389,25 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     const active = options.find(input => !input.disabled && input.value === selectedFilter);
     (active || options[0]).checked = true;
     filters.addEventListener("change", event => remember("filter", event.target.value));
+
+    const tagFilters = document.getElementById("tag-filters");
+    if (tagFilters) {
+      const tagOptions = Array.from(tagFilters.querySelectorAll("input"));
+      const applyTag = value => {
+        for (const row of document.querySelectorAll(".check")) {
+          const rowTags = (row.dataset.tags || "").split(" ").filter(Boolean);
+          row.hidden = Boolean(value) && !rowTags.includes(value);
+        }
+      };
+      const savedTag = preference("tag", "");
+      const activeTag = tagOptions.find(input => input.value === savedTag) || tagOptions[0];
+      activeTag.checked = true;
+      applyTag(activeTag.value);
+      tagFilters.addEventListener("change", event => {
+        remember("tag", event.target.value);
+        applyTag(event.target.value);
+      });
+    }
 
     for (const section of document.querySelectorAll("details[data-section]")) {
       const key = "section." + section.dataset.section;

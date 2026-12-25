@@ -68,6 +68,8 @@ def format_results(results):
             check["critical"] = False
             if not result["passed"]:
                 check["degraded"] = True
+        if result.get("tags"):
+            check["tags"] = list(result["tags"])
         checks.append(check)
     durations = [check["duration_ms"] for check in checks]
     checks.sort(key=_sort_key)
@@ -517,4 +519,6 @@ class CheckRunner:
         }
         if not options.critical:
             result["critical"] = False
+        if options.tags:
+            result["tags"] = sorted(options.tags)
         return result

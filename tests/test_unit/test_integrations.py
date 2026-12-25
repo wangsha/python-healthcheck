@@ -292,7 +292,7 @@ def test_degraded_http_status_and_dashboard(framework):
     def optional_cache():
         return False, "cache miss <script>bad</script>"
 
-    health.add_check(optional_cache, critical=False)
+    health.add_check(optional_cache, critical=False, tags=["cache", "<script>t"])
 
     if framework == "flask":
         from flask import Flask
@@ -346,9 +346,13 @@ def test_degraded_http_status_and_dashboard(framework):
     assert j_status == 207
     assert j_body["status"] == "degraded"
     assert j_body["degraded_checks"] == ["optional_cache"]
+    assert j_body["results"][0]["tags"] == ["<script>t", "cache"]
     assert j_body["results"][0]["output"] == "Password required"
     assert h_status == 207
     assert "Degraded" in h_body
+    assert 'id="tag-filters"' in h_body
+    assert "&lt;script&gt;t" in h_body
+    assert "<script>t" not in h_body
     assert '<span class="degraded">&#34;degraded&#34;</span>' in h_body
     assert "cache miss" not in h_body
     assert "cache miss &lt;script&gt;bad&lt;/script&gt;" in u_body
@@ -367,7 +371,7 @@ def test_ietf_health_json_representation(framework):
     def optional_cache():
         return False, "private"
 
-    health.add_check(optional_cache, critical=False)
+    health.add_check(optional_cache, critical=False, tags=["cache", "<script>t"])
     ietf_headers = {"Accept": "application/health+json"}
 
     if framework == "flask":

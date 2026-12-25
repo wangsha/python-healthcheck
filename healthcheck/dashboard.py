@@ -108,6 +108,7 @@ def snapshot(healthcheck, results):
 
 def render_html(healthcheck, results):
     data = snapshot(healthcheck, results)
+    tags = sorted({tag for item in data["results"] for tag in item.get("tags", ())})
     return _templates.get_template("dashboard.html").render(
         data=data,
         protected=healthcheck.details_protected,
@@ -118,6 +119,7 @@ def render_html(healthcheck, results):
         highlighted_json=_highlight(data),
         nonce=healthcheck.nonce() if healthcheck.nonce else None,
         longest=max((item["duration_ms"] or 0 for item in data["results"]), default=0),
+        tags=tags,
     )
 
 
