@@ -23,6 +23,15 @@ def render(healthy, *, embedded=False):
     def payment_check():
         return healthy_gateway_check() if healthy else payment_gateway_check()
 
+    def tls_expiry_check():
+        if healthy:
+            return True, {"host": "api.example.com", "days_remaining": 74.0}
+        return False, {
+            "host": "api.example.com",
+            "days_remaining": 11.0,
+            "reason": "Certificate expires in 11.0 days (minimum 30 days)",
+        }
+
     health = HealthCheck(
         application=lambda: {
             "PROJECT": "python-healthcheck",
@@ -31,9 +40,12 @@ def render(healthy, *, embedded=False):
             "service": "Checkout",
             "data_source": "Simulated checks at site build time",
         },
-        checkers=[postgres_check, redis_cache_check, payment_check],
         log_on_failure=False,
     )
+    health.add_check(postgres_check, tags=["db"])
+    health.add_check(redis_cache_check, tags=["cache"])
+    health.add_check(payment_check, tags=["api", "payments"])
+    health.add_check(tls_expiry_check, critical=False, tags=["api", "tls"])
     page = render_html(health, health.run_fresh().values())
     target, action = (
         ("./", "Simulate payment outage") if healthy else ("healthy.html", "Restore payments")

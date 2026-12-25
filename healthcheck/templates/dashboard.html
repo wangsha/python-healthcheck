@@ -79,6 +79,12 @@ main:has(#failed:checked) .ok,main:has(#failed:checked) .warn,main:has(#degraded
 .tag-bar label:has(:checked) {color:var(--bg);background:var(--ink);border-color:var(--ink)}
 .tags {display:inline-flex;flex-wrap:wrap;gap:5px;margin-left:8px;vertical-align:middle}
 .tag {font:400 10px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--muted);border:1px solid var(--edge);padding:1px 6px;border-radius:999px}
+.search-bar {display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--edge)}
+#check-search {min-width:0;flex:1;max-width:320px;padding:7px 11px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);font:13px var(--mono)}
+#check-search:focus-visible {outline:2px solid var(--mint);outline-offset:1px}
+.raw-actions {display:flex;justify-content:flex-end;padding-top:8px}
+#copy-json {padding:6px 11px;border:1px solid var(--edge);background:var(--bg);color:var(--ink);font:11px var(--mono);letter-spacing:.05em;text-transform:uppercase;cursor:pointer}
+#copy-json:hover {border-color:var(--ink)}
 .check[hidden] {display:none}
 .grid {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) 96px 180px 112px 85px 14px;gap:12px;padding:15px 0}
 .labels {padding-block:12px}
@@ -268,6 +274,11 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     {% for tag in tags %}<label><input name="tag" type="radio" value="{{ tag }}">{{ tag }}</label>{% endfor %}
   </div>
   {% endif %}
+  {% if s.total %}
+  <div class="search-bar">
+    <input id="check-search" type="search" placeholder="Filter checks…" aria-label="Filter checks by name or tag" autocomplete="off">
+  </div>
+  {% endif %}
   <article>
     <div class="grid labels"><span>Check name</span><span>Status</span><span>Duration</span><span id="checked-label">Checked UTC</span><span>Expires in</span></div>
     {% for item in data.results %}
@@ -303,7 +314,7 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     </dl>
   </details>
   {% endif %}
-  <details class="raw" data-section="json"><summary><span class="number">{ }</span> Raw JSON {{ arrow() }}</summary><pre>{%- for kind, value in highlighted_json -%}
+  <details class="raw" data-section="json"><summary><span class="number">{ }</span> Raw JSON {{ arrow() }}</summary><div class="raw-actions"><button id="copy-json" type="button">Copy JSON</button></div><pre>{%- for kind, value in highlighted_json -%}
     {%- if kind -%}<span class="{{ kind }}">{{ value }}</span>{%- else -%}{{ value }}{%- endif -%}
   {%- endfor -%}</pre></details>
 </main>
@@ -391,21 +402,48 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
     filters.addEventListener("change", event => remember("filter", event.target.value));
 
     const tagFilters = document.getElementById("tag-filters");
+    const searchInput = document.getElementById("check-search");
+    let currentTag = "";
+    const applyRowFilters = () => {
+      const query = searchInput ? searchInput.value.trim().toLowerCase() : "";
+      for (const row of document.querySelectorAll(".check")) {
+        const rowTags = (row.dataset.tags || "").split(" ").filter(Boolean);
+        const tagMatch = !currentTag || rowTags.includes(currentTag);
+        const text = ((row.dataset.section || "") + " " + (row.dataset.tags || "") + " " +
+          (row.querySelector(".name")?.textContent || "")).toLowerCase();
+        const searchMatch = !query || text.includes(query);
+        row.hidden = !(tagMatch && searchMatch);
+      }
+    };
     if (tagFilters) {
       const tagOptions = Array.from(tagFilters.querySelectorAll("input"));
-      const applyTag = value => {
-        for (const row of document.querySelectorAll(".check")) {
-          const rowTags = (row.dataset.tags || "").split(" ").filter(Boolean);
-          row.hidden = Boolean(value) && !rowTags.includes(value);
-        }
-      };
       const savedTag = preference("tag", "");
       const activeTag = tagOptions.find(input => input.value === savedTag) || tagOptions[0];
       activeTag.checked = true;
-      applyTag(activeTag.value);
+      currentTag = activeTag.value;
       tagFilters.addEventListener("change", event => {
-        remember("tag", event.target.value);
-        applyTag(event.target.value);
+        currentTag = event.target.value;
+        remember("tag", currentTag);
+        applyRowFilters();
+      });
+    }
+    if (searchInput) {
+      searchInput.addEventListener("input", applyRowFilters);
+    }
+    applyRowFilters();
+
+    const copyBtn = document.getElementById("copy-json");
+    if (copyBtn && navigator.clipboard) {
+      copyBtn.addEventListener("click", async () => {
+        const pre = copyBtn.closest(".raw")?.querySelector("pre");
+        if (!pre) return;
+        try {
+          await navigator.clipboard.writeText(pre.textContent || "");
+          copyBtn.textContent = "Copied";
+          setTimeout(() => { copyBtn.textContent = "Copy JSON"; }, 1500);
+        } catch {
+          copyBtn.textContent = "Copy failed";
+        }
       });
     }
 
