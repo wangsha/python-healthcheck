@@ -40,6 +40,13 @@ Use `await runner.run_async()` for mixed synchronous and asynchronous checks.
 To serve the same check with Flask or FastAPI, use
 `HealthCheck(app, "/healthcheck", checkers=[disk_space])`. For Django, pass
 `HealthCheck(checkers=[disk_space]).as_django_view()` to `path()`.
+Endpoints serve JSON by default, the HTML dashboard for browsers, and standard
+IETF `application/health+json` when requested via `Accept`.
+
+For common HTTP/API, keyword, TLS, TCP, UDP, DNS, SMTP, disk, memory, event loop,
+and heartbeat monitors—or declarative `.toml`/`.json` config files—see
+[Built-in checks](/api#built-in-checks) or run one-shot checks with
+`uvx python-healthcheck check https://example.com --keyword ok --tls-days 14`.
 
 ![Dashboard with a simulated timeout](https://wangsha.github.io/python-healthcheck/images/dashboard-light.png)
 
