@@ -306,14 +306,24 @@ def tls_certificate_check(
                 f"Certificate expires in {days_remaining} days "
                 f"(minimum {min_days_remaining} days)"
             )
+            result["recommendation"] = (
+                "Renew the TLS certificate and verify automated renewal (e.g. ACME/cert-manager)."
+            )
             return False, result
         if cipher_bits < min_cipher_bits:
             result["reason"] = (
                 f"Negotiated cipher strength {cipher_bits} bits is below {min_cipher_bits} bits"
             )
+            result["recommendation"] = (
+                f"Configure TLS to prefer modern {min_cipher_bits}-bit+ AEAD ciphers "
+                "(e.g. AES-GCM or ChaCha20-Poly1305)."
+            )
             return False, result
         if require_alpn is not None and alpn != require_alpn:
             result["reason"] = f"Expected ALPN {require_alpn!r}, got {alpn!r}"
+            result["recommendation"] = (
+                f"Enable ALPN protocol {require_alpn!r} on your TLS terminator or reverse proxy."
+            )
             return False, result
         return True, result
 
@@ -384,6 +394,9 @@ def security_headers_check(
             actual_val = lowered.get(header_name.lower())
             if actual_val is None or expected_val not in actual_val:
                 result["reason"] = f"Missing or weak header {header_name!r}"
+                result["recommendation"] = (
+                    f"Configure your server or proxy to send the {header_name} response header."
+                )
                 return False, result
         if require_hsts:
             match = re.search(
@@ -391,10 +404,16 @@ def security_headers_check(
             )
             if not match or int(match.group(1)) < hsts_min_max_age:
                 result["reason"] = f"HSTS max-age is below {hsts_min_max_age} seconds"
+                result["recommendation"] = (
+                    f"Set Strict-Transport-Security: max-age={hsts_min_max_age}; includeSubDomains."
+                )
                 return False, result
         for header_name in forbidden:
             if header_name.lower() in lowered:
                 result["reason"] = f"Forbidden header {header_name!r} is exposed"
+                result["recommendation"] = (
+                    f"Strip or disable the {header_name} header at the server or reverse proxy."
+                )
                 return False, result
         if require_secure_cookies:
             cookies = (
@@ -407,6 +426,9 @@ def security_headers_check(
                 has_samesite = any(attr.startswith("samesite=") for attr in attrs)
                 if "secure" not in attrs or "httponly" not in attrs or not has_samesite:
                     result["reason"] = "Set-Cookie missing Secure, HttpOnly, or SameSite"
+                    result["recommendation"] = (
+                        "Add Secure, HttpOnly, and SameSite=Lax (or Strict) to every Set-Cookie."
+                    )
                     return False, result
         return True, result
 
@@ -475,9 +497,15 @@ def cors_check(
         }
         if acao == origin:
             result["reason"] = f"Reflected untrusted CORS origin {origin!r}"
+            result["recommendation"] = (
+                "Validate Origin against an explicit allowlist instead of reflecting arbitrary origins."
+            )
             return False, result
         if acao == "*" and (acac == "true" or not allow_wildcard):
             result["reason"] = "Permissive wildcard CORS Access-Control-Allow-Origin: *"
+            result["recommendation"] = (
+                "Replace Access-Control-Allow-Origin: * with specific trusted origins."
+            )
             return False, result
         return True, result
 
@@ -527,9 +555,17 @@ def security_txt_check(
             elif stripped.lower().startswith("expires:"):
                 expires_raw = stripped.split(":", 1)[1].strip()
         if not has_contact:
-            return False, {"url": url, "reason": "Missing Contact field in security.txt"}
+            return False, {
+                "url": url,
+                "reason": "Missing Contact field in security.txt",
+                "recommendation": "Add a Contact: mailto:... or https://... line to /.well-known/security.txt.",
+            }
         if not expires_raw:
-            return False, {"url": url, "reason": "Missing Expires field in security.txt"}
+            return False, {
+                "url": url,
+                "reason": "Missing Expires field in security.txt",
+                "recommendation": "Add an RFC 3339 Expires: timestamp to /.well-known/security.txt.",
+            }
         try:
             normalized = (
                 expires_raw[:-1] + "+00:00" if expires_raw.endswith(("Z", "z")) else expires_raw
@@ -547,6 +583,9 @@ def security_txt_check(
             result["reason"] = (
                 f"security.txt expires in {days_remaining} days "
                 f"(minimum {min_days_remaining} days)"
+            )
+            result["recommendation"] = (
+                "Update the Expires timestamp in /.well-known/security.txt."
             )
             return False, result
         return True, result
@@ -860,10 +899,16 @@ def disk_space_check(
         }
         if free_percent < min_free_percent:
             result["reason"] = f"Free disk space {free_percent}% is below {min_free_percent}%"
+            result["recommendation"] = (
+                f"Free up disk space or expand the volume mounted at {target}."
+            )
             return False, result
         if min_free_bytes is not None and usage.free < min_free_bytes:
             result["reason"] = (
                 f"Free disk space {usage.free} bytes is below {min_free_bytes} bytes"
+            )
+            result["recommendation"] = (
+                f"Free up disk space or expand the volume mounted at {target}."
             )
             return False, result
         return True, result
@@ -967,6 +1012,9 @@ def memory_check(*, max_rss_mb: float, name: str | None = None):
         result = {"rss_mb": rss_mb, "max_rss_mb": limit_mb}
         if rss_mb > limit_mb:
             result["reason"] = f"Process RSS {rss_mb}MB exceeded {limit_mb}MB"
+            result["recommendation"] = (
+                "Inspect memory usage for leaks or raise the container/process memory limit."
+            )
             return False, result
         return True, result
 
@@ -1034,6 +1082,7 @@ def domain_expiry_check(
             result["reason"] = (
                 f"Domain expires in {days_remaining} days (minimum {min_days_remaining} days)"
             )
+            result["recommendation"] = "Renew the domain registration with your DNS registrar."
             return False, result
         return True, result
 
@@ -1134,6 +1183,10 @@ def load_checks(path: str | os.PathLike[str], *, runner=None):
         if kind == "audit":
             audit_opts = {k: v for k, v in entry.items() if k != "type"}
             built.extend(audit_domain(runner=runner, **audit_opts))
+            continue
+        if kind == "audit_host":
+            host_opts = {k: v for k, v in entry.items() if k != "type"}
+            built.extend(audit_host(runner=runner, **host_opts))
             continue
         factory = _CHECK_FACTORIES.get(kind)
         if factory is None:

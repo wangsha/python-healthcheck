@@ -523,6 +523,7 @@ def test_disk_space_check(monkeypatch):
     passed, output = disk_space_check("/data", min_free_percent=10.0, min_free_bytes=500)()
     assert passed is False
     assert "below 500 bytes" in output["reason"]
+    assert "/data" in output["recommendation"]
 
     monkeypatch.setattr(shutil, "disk_usage", MagicMock(side_effect=OSError("no such path")))
     passed, output = disk_space_check("/missing")()
@@ -718,7 +719,7 @@ def test_load_checks_toml_json_and_add_checks(tmp_path):
     )
     runner = CheckRunner()
     loaded = runner.load_checks(example_toml)
-    assert len(loaded) == 26
+    assert len(loaded) == 28
     assert [c.__name__ for c in runner.checkers[:3]] == [
         "homepage_keyword_exists",
         "homepage_no_maintenance",

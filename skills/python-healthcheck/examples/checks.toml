@@ -182,3 +182,11 @@ domain = "example.com"
 min_tls_days = 14
 min_domain_days = 30
 tags = ["prod"]
+
+# 19. Continuous local host audit (expands into disk + process RSS memory under "Host audit · <hostname>")
+[[checks]]
+type = "audit_host"
+disk_path = "/"
+min_free_percent = 10.0
+max_rss_mb = 512
+tags = ["local"]

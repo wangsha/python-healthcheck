@@ -112,6 +112,9 @@ summary:hover {background:light-dark(#00000006,#ffffff06)}
 .bad .output {border-color:var(--red)}
 .warn .output {border-color:var(--amber)}
 .output small {display:block;margin-bottom:4px}
+.tip {margin:0 0 12px;padding:8px 12px;border:1px solid var(--edge);border-left:3px solid var(--amber);font-size:13px;background:light-dark(#fffdf7,#171612)}
+.bad .tip {border-left-color:var(--red)}
+.tip b {font:600 11px/1.4 var(--mono);letter-spacing:.05em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:2px}
 pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margin:0}
 .metadata {border-top:1px solid var(--edge)}
 .metadata summary {display:flex;align-items:center;gap:10px;cursor:pointer;padding:16px 0;
@@ -304,7 +307,7 @@ pre {font:13px/1.6 var(--mono);overflow-wrap:anywhere;white-space:pre-wrap;margi
         <time data-zone=" UTC" datetime="{{ item.checked_at }}" title="{{ item.checked_at }}">{{ short_time(item.checked_at) }}</time>
         <span class="expires muted">{{ item.expires_in_seconds }}s</span>{{ arrow() }}
       </summary>
-      <div class="output"><small>Output</small><pre>{{ item.output if item.output is string else item.output|tojson(indent=2) }}</pre></div>
+      <div class="output">{% if item.output is mapping and item.output.recommendation %}<div class="tip"><b>Recommendation</b>{{ item.output.recommendation }}</div>{% endif %}<small>Output</small><pre>{{ item.output if item.output is string else item.output|tojson(indent=2) }}</pre></div>
     </details>
     {% endfor %}
     {% if grp.name %}</div></details>{% endif %}
