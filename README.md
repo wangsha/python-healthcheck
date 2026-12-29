@@ -4,6 +4,8 @@
 
 <p align="center">
   <a href="https://pypi.org/project/python-healthcheck/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/python-healthcheck"></a>
+  <a href="https://pypistats.org/packages/python-healthcheck"><img alt="PyPI monthly downloads" src="https://img.shields.io/pypi/dm/python-healthcheck"></a>
+  <a href="https://pepy.tech/projects/python-healthcheck"><img alt="PyPI total downloads" src="https://static.pepy.tech/badge/python-healthcheck"></a>
   <img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-3776AB">
   <img alt="Async support" src="https://img.shields.io/badge/async-supported-00796B">
   <img alt="IETF health+json" src="https://img.shields.io/badge/IETF-health%2Bjson-00695C">
